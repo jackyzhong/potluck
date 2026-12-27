@@ -25,7 +25,7 @@ Queried the live Supabase schema directly (read-only) rather than trusting the d
 
 ### 4. `docs/PRD.md` — reviewed, **not yet edited**
 - Receipt OCR and Offline/PWA are already correctly filed as P2 / "Future Roadmap" in the existing PRD — no drift, no change made.
-- Multi-currency (PRD §5.2, marked P0) is the one confirmed-real gap: `getExchangeRates()` in [src/lib/balances.ts](../src/lib/balances.ts) is a stub pegged 1:1 for every currency, so balances across mixed-currency groups are silently wrong today. **Agreed this needs work**, but no PRD text has been changed yet — see priority #2 below before it needs a doc update to match.
+- Multi-currency (PRD §5.2, marked P0) is the one confirmed-real gap: `getExchangeRates()` in [src/lib/balances.ts](../src/lib/balances.ts) is a stub pegged 1:1 for every currency, so balances across mixed-currency groups are silently wrong today. **Agreed this needs work**, but no PRD text has been changed yet — see priority #2 below before it needs a doc update to match. *(Built since: see priority #4 below.)*
 
 ---
 
@@ -46,7 +46,7 @@ Queried the live Supabase schema directly (read-only) rather than trusting the d
 
 ## Agreed priorities for upcoming work (in order)
 
-> Reordered on 2026-11-05: access control and member removal now come first, realtime third, multi-currency last. Multi-currency is still the PRD's P0 gap and mixed-currency groups stay silently wrong until it lands.
+> Reordered on 2026-11-05: access control and member removal now come first, realtime third, multi-currency last.
 
 1. **Fix the open access model.** *Done (2026-11-05), locked down live 2026-11-13.* All database access moved to the server: reads in the page's server component, writes in server actions that validate every argument and scope every row to the ledger in the URL, using the secret key. Expense saves are a single transaction (`save_expense()`). The open policies and the public roles' grants were removed by `supabase/migrations/20261113204541_revoke_public_access.sql`, applied once the release was live on Vercel with `SUPABASE_SECRET_KEY` set. Rate limiting is still missing; see [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) §2.5.
 2. **Decide the remove-member story.** *Done (2026-11-05).* Members can be renamed, and removed: deleted if they have no activity, archived otherwise (hidden from pickers for new records, kept on existing ones and in balances), and restored from a "Removed" list. See [features.md](./features.md) §1.
@@ -64,7 +64,7 @@ Queried the live Supabase schema directly (read-only) rather than trusting the d
    - **Expenses and splits too:** roughly half a day, because of one real wrinkle — `splits` has no `ledger_id` column, so its realtime stream can't be filtered per ledger server-side. Either denormalize `ledger_id` onto `splits` (also simplifies the two-step fetch in `page.tsx`) or accept that every connected client receives every group's split events. Prefer the former. Also debounce the refresh so a burst of split inserts doesn't trigger one refetch each.
    - **Caveats:** free tier is 200 concurrent connections / 2M messages per month — fine at this scale. And realtime can't be exercised against a local mock, so it has to be verified against the real project (i.e. on the Vercel deploy, not in a sandbox).
 
-4. **Multi-currency: lock the exchange rate at expense-creation time and persist it.** Needs a schema addition (e.g. `base_amount_cents` or `exchange_rate` column on `expenses`) so balances don't drift as rates change after the fact — this matters for the PRD's "Audit-Ready Accuracy" principle. Only *after* that's in place, wire `getExchangeRates()` to a real rate source (Frankfurter / exchangerate-api.com are fine for MVP volume).
+4. **Multi-currency: lock the exchange rate at expense-creation time and persist it.** *Done (2026-12-27), home currency first.* `expenses` stores the converted total, the rate, and where it came from; rates are looked up live from Frankfurter when an expense is saved. See [features.md](./features.md) §5. Payments in another currency and separate balances per currency come next; see [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) §1.6.
 
 ---
 
@@ -82,6 +82,6 @@ Queried the live Supabase schema directly (read-only) rather than trusting the d
 
 ## Where things stand for the next thread
 
-Priority #1 (the open access model) is done and live; #2 (remove-member) is done; #3 (realtime) is next. Multi-currency (now #4) carries two linked defects: the stubbed rate source, and a confirmed rounding bug where converting each split independently does not conserve money (KNOWN-ISSUES §1.5). `src/lib/balances.test.ts` already holds the acceptance test for the second, shipped skipped — unskip it when the fix lands.
+Priority #1 (the open access model) is done and live; #2 (remove-member) is done; #4 (multi-currency, home currency first) is done; #3 (realtime) is next.
 
 `PRD.md`, `db-chart.md` and `features.md` are accurate as of this pass and now cover payments. [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) is the running log of everything found but not fixed — read it before picking anything up; it is more current than this file, which is a snapshot.

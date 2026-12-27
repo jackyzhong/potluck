@@ -28,7 +28,7 @@ The "Global Registry" for all Potluck groups. Every row represents a unique even
 | :--- | :--- | :--- | :--- |
 | `id` | UUID | PK, Default: gen_random_uuid() | Unique identifier for the group. |
 | `title` | TEXT | NOT NULL | Display name (e.g., "Japan 2026"). |
-| `base_currency` | TEXT | NOT NULL, Default: 'CAD' | The currency used for the final settlement. |
+| `base_currency` | TEXT | NOT NULL, Default: 'CAD' | The group's home currency: every balance and payment is in it. Set when the group is created; don't change it afterwards (KNOWN-ISSUES 4.3). |
 | `emoji` | TEXT | Optional | Emoji chosen by the organizer to represent the group. |
 | `simplify_debts` | BOOLEAN | NOT NULL, Default: true | Whether the Balances tab collapses debts into the fewest possible transfers. It belongs to the ledger rather than to a viewer, so toggling it changes the view for everyone in the group; other viewers pick the change up on their next load. |
 | `created_at` | TIMESTAMPTZ | Default: NOW() | Timestamp for audit/sorting. |
@@ -65,18 +65,29 @@ Records the act of spending money.
 | `ledger_id` | UUID | FK -> ledgers.id, NOT NULL, ON DELETE CASCADE | Group this expense belongs to. |
 | `payer_id` | UUID | FK -> users.id, NOT NULL | The user who fronted the cash. |
 | `description` | TEXT | Optional | Note (e.g., "Dinner at 7-Eleven"). The app shows "Untitled Expense" when it is missing. |
-| `amount_cents` | BIGINT | NOT NULL | Total cost in cents (auditing accuracy). |
+| `amount_cents` | BIGINT | NOT NULL | Total cost as entered, in the smallest unit of `original_currency` (cents, or whole yen). |
 | `original_currency`| TEXT | NOT NULL, Default: 'CAD' | Currency used at point of sale. |
+| `base_amount_cents` | BIGINT | Optional, > 0 | What the expense counts as, in the smallest unit of the group's home currency. Fixed when the expense is saved. |
+| `exchange_rate` | NUMERIC | Optional, > 0 | Home currency per one unit of `original_currency`. |
+| `rate_source` | TEXT | Optional, 'published' or 'manual' | Whether the rate was looked up, or worked out from a total somebody typed. |
+| `rate_date` | DATE | Optional | The day a published rate is from. Null for a manual one. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, Default: NOW() | Doubles as the expense's transaction date/time. It is user-editable at entry (defaults to "now," but can be backdated) and drives the chronological ordering of the expense list — whatever date/time the user picks is where the expense appears in the list. |
 | `split_mode` | TEXT | Optional, CHECK in ('equal','exact','percent','shares') | How the split was entered, so editing reopens the same mode. Null on rows saved before the Glow redesign; those reopen as exact amounts. |
 | `created_by` | UUID | FK -> users.id, Optional | The member who added the expense ("added by" in details). Unchanged by later edits. Null on older rows. A plain FK, so `remove_member()` archives rather than deletes someone who added expenses. |
+
+`base_amount_cents`, `exchange_rate`, `rate_source` and `rate_date` are set
+together or not at all (`expenses_conversion_check`; a manual rate has no
+date). All null means the expense counts as entered:
+either it is in the home currency, or it is a foreign one from before exchange
+rates, which counts one for one. See
+[calculations.md](./calculations.md#other-currencies).
 
 ### Table: `splits`
 
 The most granular table. It breaks down an expense into individual debts.
 
 - **Purpose:** Resolves the Many-to-Many relationship between Expenses and Users.
-- **Key Logic:** Every expense has multiple split rows. The sum of `amount_cents` in this table must always equal the `amount_cents` in the `expenses` table to ensure the books balance.
+- **Key Logic:** Every expense has multiple split rows. The sum of `amount_cents` in this table must always equal the `amount_cents` in the `expenses` table to ensure the books balance. Both are in the expense's own currency; people's home-currency shares are derived, not stored.
 
 | Field | Type | Attributes | Description |
 | :--- | :--- | :--- | :--- |
@@ -106,8 +117,8 @@ being shared out.
 | `ledger_id` | UUID | FK -> ledgers.id, ON DELETE CASCADE | Group this settlement belongs to. Held directly on the row (unlike `splits`) so Realtime can filter payments per ledger. |
 | `payer_id` | UUID | FK -> users.id, NOT NULL | The member who handed money over. |
 | `payee_id` | UUID | FK -> users.id, NOT NULL | The member who received it. |
-| `amount_cents` | BIGINT | NOT NULL, CHECK (> 0) | Amount settled, in cents. Base currency only for now — see KNOWN-ISSUES 1.4. |
-| `original_currency`| TEXT | NOT NULL, Default: 'CAD' | Present for symmetry with `expenses`; v1 only writes the ledger's base currency. |
+| `amount_cents` | BIGINT | NOT NULL, CHECK (> 0) | Amount settled, in cents. Home currency only for now — see KNOWN-ISSUES 1.6. |
+| `original_currency`| TEXT | NOT NULL, Default: 'CAD' | Present for symmetry with `expenses`; the app only writes the group's home currency. |
 | `note` | TEXT | Optional | Free-text note. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, Default: NOW() | When the payment happened. Drives ordering in the Activity list. |
 | `created_by` | UUID | FK -> users.id, Optional | The member who recorded the payment ("added by" in details). Null on older rows. |
@@ -136,13 +147,14 @@ So access control lives in those actions, not in policies:
   secret key can execute it.
 - **Expenses are saved by `save_expense()`**, a database function that writes
   the expense and its splits in one transaction and re-checks ledger
-  membership and that the shares sum to the total. Only the secret key can
-  execute it.
+  membership and that the shares sum to the total. The converted total and
+  rate are optional arguments, refused for an expense in the home currency.
+  Only the secret key can execute it.
 - **Groups are created by `create_ledger()`**, which inserts the ledger and
   its initial members in one transaction (the creator first in ledger order)
   and returns both ids. Only the secret key can execute it.
 - **Undo after deleting an expense uses `restore_expense()`**, which
-  re-inserts the expense with its original id, timestamps and splits, after
+  re-inserts the expense with its original id, timestamps, splits and exchange rate, after
   the same membership and total checks as `save_expense()`. Repeating it is
   harmless. Only the secret key can execute it.
 

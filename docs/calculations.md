@@ -1,6 +1,6 @@
 # Calculations
 
-How every number on the group page is computed. The code lives in `src/lib/glow/` (`ledger.ts`, `split.ts`, `balances.ts`, `hero.ts`, `money.ts`). `src/lib/glow/fixtures/reference.mjs` is an independent reference implementation of the per-viewer numbers; the unit tests check the app against its output for the sample group in `cabin-trip.json`.
+How every number on the group page is computed. The code lives in `src/lib/glow/` (`conversion.ts`, `ledger.ts`, `split.ts`, `balances.ts`, `hero.ts`, `money.ts`). `src/lib/glow/fixtures/reference.mjs` is an independent reference implementation of the per-viewer numbers; the unit tests check the app against its output for the sample group in `cabin-trip.json`.
 
 To regenerate the expected values after changing the sample group:
 
@@ -11,6 +11,25 @@ node src/lib/glow/fixtures/reference.mjs > src/lib/glow/fixtures/expected.json
 ```bash
 node src/lib/glow/fixtures/reference.mjs --check
 ```
+
+## Other currencies
+
+Everything below this section is in the group's **home currency**. Rows pass through `homeGroupData()` (`src/lib/glow/conversion.ts`) once, before any calculation, and nothing after it knows about exchange rates. TypeScript enforces this: the calculations take a `HomeExpense`, which a raw row is not.
+
+For an expense in another currency:
+
+```
+base_amount_cents = round_half_up(amount_cents × rate × 10^(home decimals − original decimals))
+                    or exactly what was typed, in which case rate = typed total / amount
+share(M)          = M's part of base_amount_cents, in proportion to M's stored split,
+                    by largest remainder, ties in ledger order
+```
+
+- The total is converted **once**, on saving, and stored. Shares are worked out from that stored total each time, never stored and never converted one by one, so they always add up to it. (Converting each share separately loses or invents cents: US$163.44 at 1.37 is CA$223.91, but two halves converted separately make CA$223.92.)
+- The multiplication uses `BigInt` with the rate held to 12 decimals, so no float rounding.
+- `splits.amount_cents` always adds up to `amount_cents`, both in the original currency.
+- An expense with no `base_amount_cents` counts as entered: it is in the home currency, or it is an old foreign one that counts 1:1.
+- How many decimals a currency has comes from `src/lib/currencies.ts` (yen 0, dollars 2), never from `Intl`, whose answer differs between versions for some currencies. It decides what a stored integer means, so never change it for a currency in use.
 
 ## Core definitions
 
@@ -110,5 +129,6 @@ All split modes must produce integer cents that sum exactly to `amount_cents`.
 
 - `Intl.NumberFormat('en-US', { style: 'currency', currency })` gives "CA$1,175.90" for CAD, which is what the app shows. (en-CA would print "$1,175.90"; keep "CA$" so currencies stay unambiguous when they're mixed.)
 - Negatives: U+2212 minus before the currency, "−CA$12.50". Signed positives: "+CA$91.45".
-- Compact (hero chips): two decimals, sign, no currency, e.g. "+28.79".
+- Compact (hero chips): the currency's own decimals, sign, no currency, e.g. "+28.79", or "+2,879" for yen.
+- Rates: five significant digits, written whichever way round keeps the number at 1 or more: "1 USD = 1.4354 CAD", "1 CAD = 112.84 JPY".
 - Dates in the ledger: "Sep 18" this year, "Sep 18, 2025" in other years. Phone meta lines use the same format. Details: "Sep 8 · added by you".

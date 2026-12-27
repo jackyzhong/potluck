@@ -38,14 +38,14 @@ Existing market solutions have become "bloated," creating significant barriers t
 * *Optional:* Phone-number-based 2FA for "claiming" a profile long-term. **Deprioritized — not in MVP.** Members are plain names added by anyone with the link; there is no join or claim flow, and no identity binding. The schema carries the columns for it (`users.phone_number`, `auth_user_id`, `is_placeholder`, `device_token`) ahead of any code. See `features.md` §1.
 
 ### 5.2 Expense Engine
-* **Multi-currency Support:** Integration with an Exchange Rate API. **Not built.** `getExchangeRates()` is a stub pegging every currency at 1.0, so a mixed-currency ledger is silently wrong today. Rates must be locked at expense-creation time and persisted rather than looked up live, or historical balances drift as rates move. Converted shares must also be derived so they sum exactly to the converted total — converting each one independently does not conserve money. See KNOWN-ISSUES §1.4 and §1.5.
+* **Multi-currency Support:** Built. An expense can be entered in any of 51 currencies and is converted to the group's home currency at the published rate for its date, or at a total the person types. The converted total is stored with the expense, so balances don't drift as rates move. See `features.md` §5. Still to come: paying someone back in another currency, and separate balances per currency (KNOWN-ISSUES §1.6).
 * **Transitive Debt Consolidation:** An algorithm to minimize the total number of transactions between users. Built, and shared per-ledger rather than per-viewer: toggling it changes what the whole group sees.
 * **Split Logic:** Support for equal splits, exact amounts, and percentages. Built, with allocation validation.
 
 ### 5.3 Settlement Engine
 * **Payments:** A member records money handed to another member, closing out a debt. A payment names both ends — it credits the payer and debits the payee — because every member's net must keep summing to zero for the transfer list to mean anything.
 * **Entry points:** "Settle up" on a suggested transfer (pre-filled from the debt), or a free-form entry for payments that do not match one.
-* **Scope:** base currency only until multi-currency above is real. See `features.md` §3 and `payments-design.md`.
+* **Scope:** home currency only for now. See `features.md` §3 and `payments-design.md`.
 
 ### 5.4 UI/UX
 * **Mobile-First Design:** Optimized for legibility and entry on a smartphone.

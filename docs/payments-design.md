@@ -192,8 +192,9 @@ audit against the balances they changed.
 ## 5. Decisions locked
 
 1. **Base currency only, for v1.** Multi-currency payments inherit the
-   unfixed rate-locking problem (KNOWN-ISSUES 1.4) and would compound it.
-   Revisit when that is fixed.
+   unfixed rate-locking problem and would compound it. Revisit when that is
+   fixed. *(It now is, for expenses. Payments are the next step: KNOWN-ISSUES
+   1.6.)*
 2. **No validation against current debt.** Any positive amount is allowed.
    People round up, pay in advance, and pay people they do not owe; the
    arithmetic handles all three.
@@ -205,7 +206,8 @@ audit against the balances they changed.
 ## 6. Phases
 
 1. ~~**Schema, RLS, balance math, tests.**~~ Done. Found and logged a
-   pre-existing rounding bug on the way (KNOWN-ISSUES 1.5).
+   pre-existing rounding bug on the way (since fixed: converted shares are
+   carved out of the converted total).
 2. ~~**Recording:** payment modal, Settle up entry point, responsive action
    menu.~~ Done.
 3. ~~**Display:** Activity tab rename, payment rows in the list, breakdown

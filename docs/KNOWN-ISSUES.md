@@ -14,38 +14,27 @@ of the code and looks wrong but has not been exercised.
 
 ## 1. Correctness — affects users today
 
-### 1.4 Multi-currency balances are silently wrong · Confirmed (pre-existing)
+### 1.6 Payments are home-currency only · Known, by design for now
 
-`getExchangeRates()` in `src/lib/balances.ts` is a stub that pegs every
-currency at 1.0. A ledger mixing currencies produces balances that are simply
-incorrect, with nothing in the UI indicating it. This is HANDOFF priority #4 —
-the rate needs to be locked at expense-creation time and persisted, not looked
-up live, or historical balances will drift as rates move.
+Expenses can be in any currency, but a payment is always recorded in the
+group's home currency, and the server refuses anything else (a payment already
+stored in another currency can still be corrected in it). Someone who hands
+over ¥5,000 has to type what that was worth.
 
-### 1.5 Mixed currencies do not conserve money · Confirmed
+**Next step:** let people pay each other back in another currency, and offer
+separate balances per currency. A payment needs the same four conversion
+columns `expenses` has, and `homeGroupData()` in `src/lib/glow/conversion.ts`
+is the one place that would have to apply them.
 
-Every amount is converted independently and rounded to whole cents, so an
-expense's converted shares need not add back up to its converted total. The
-payer is credited one figure and the participants are charged another, and the
-difference is created or destroyed out of thin air.
+### 1.7 Foreign expenses from before exchange rates still count 1:1 · Confirmed
 
-Minimal reproduction: an expense of `16344` at rate `1.37`, split evenly two
-ways. The payer is credited `round(16344 x 1.37) = 22391`; the two shares are
-charged `round(8172 x 1.37) x 2 = 22392`. One cent appears from nowhere. Across
-a ledger the drift accumulates and net balances stop summing to zero, which
-means the Balances tab can tell a group to move money that does not exist.
+Until rates were added, a foreign expense counted one for one (US$200 as
+CA$200). Those rows were left alone, because converting them would move
+balances people may already have settled. They have no `base_amount_cents`, are
+marked "at 1:1" in the ledger, and explain themselves in the details panel.
 
-Invisible in production today only because every rate is pegged at 1.0 (see
-1.4), where the arithmetic is exact integer maths.
-
-**Fix:** belongs with the rate-locking work in 1.4, not before it — the right
-answer depends on whether converted amounts get persisted per split. Whatever
-the approach, converted shares must be derived so they sum exactly to the
-converted total (distribute the remainder, the way the app's EQUAL split mode
-already does in cents).
-
-`src/lib/balances.test.ts` carries the acceptance test for this, currently
-skipped: `"mixed currencies conserve money"`. Unskip it when the fix lands.
+**To correct one:** open it, Edit, "Use the Aug 1 rate", Save. There is no bulk
+tool.
 
 ---
 
@@ -58,6 +47,8 @@ read and write goes through server actions scoped to the ledger in the URL.
 What those actions do not do is limit how often they are called: anyone can
 still create ledgers in bulk, or flood a ledger whose link they know with
 expenses and members. The server actions are the place to add it.
+`GET /api/rate`, the composer's rate preview, is open too; it only answers for
+currencies in `src/lib/currencies.ts` and its answers are cached for an hour.
 
 ## 4. Product & UX
 
@@ -69,16 +60,12 @@ Scoped as HANDOFF priority #3. Since the access-model change the
 public key has no table access, so this has to use Realtime broadcast from the
 server actions rather than database change feeds; see HANDOFF for the design.
 
-### 4.2 Breakdown rows and expense details will disagree on currency · Observed
+### 4.3 A group's home currency can't be changed · Known
 
-In the balances drill-down, row amounts are converted to the ledger's base
-currency, but the expense details panel it opens shows the expense in its
-original currency. Invisible today only because rates are pegged 1:1 (see 1.4).
-Once real rates land, clicking a row reading `CA$45.00` will open details
-saying `¥5000`.
-
-**Fix:** when rates become real, show both — the original amount with the
-converted value beside it.
+It is chosen when the group is created. Don't change `ledgers.base_currency` by
+hand either: every converted expense stores its total in the home currency it
+was saved under, so those totals would silently be read as the new one. A real
+"change currency" feature has to convert every expense and payment again.
 
 ## 5. Engineering & tooling
 
@@ -86,8 +73,8 @@ converted value beside it.
 
 `npm test` now runs `src/lib/balances.test.ts` on Node's built-in runner with
 type stripping — no test dependencies. It covers the balance and payment
-arithmetic as randomized property tests over 300 generated ledgers, and it is
-what caught 1.5.
+arithmetic as randomized property tests over 300 generated ledgers, all with
+mixed currencies.
 
 `src/lib/validation.test.ts` covers the parsing every server action does on
 its input. The Glow redesign added tests for every pure piece of the UI
@@ -95,7 +82,8 @@ logic under `src/lib/glow/`: the viewer calculations (checked against
 `src/lib/glow/fixtures/expected.json`), the four split modes and
 their validation, panel state, search and filters, keyboard shortcuts, and
 the hero and details wording. `npm run lint` is clean. The `save_expense()` database function was exercised against a
-local Postgres when written, but has no automated test.
+local Postgres when written, and again on the dev project when exchange rates
+were added, but has no automated test.
 
 What is still uncovered: every React component and the server actions' calls
 to Supabase. Those need a browser or a live database, so they remain manual. Adding a component test setup is the next step if this
