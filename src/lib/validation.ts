@@ -120,11 +120,23 @@ export type SplitMode = (typeof SPLIT_MODES)[number];
 /** `weight` is the percent or share count typed for the person; null for the other modes. */
 export type SplitInput = { userId: string; amountCents: number; weight: number | null };
 
+/**
+ * How a foreign expense becomes home currency. `stored` puts back exactly what
+ * a deleted expense had, so only an Undo may send it.
+ */
+export type ConversionInput =
+  | { kind: "published"; day: string }
+  | { kind: "manual"; baseCents: number }
+  | { kind: "keep" }
+  | { kind: "stored"; baseCents: number; rate: number; source: "published" | "manual"; rateDate: string | null };
+
 export type ExpenseInput = {
   payerId: string;
   description: string | null;
   amountCents: number;
   currency: string;
+  /** Null for an expense in the group's own currency. */
+  conversion: ConversionInput | null;
   createdAt: string;
   /** Null when the caller sends no mode (the current form), stored as null. */
   splitMode: SplitMode | null;
@@ -135,6 +147,49 @@ export type ExpenseInput = {
 
 /** Percentages are compared to 100 with this much slack, so 33.33 + 33.33 + 33.34 passes. */
 const PERCENT_EPSILON = 1e-6;
+
+function calendarDay(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  // "2026-02-31" parses in some engines by rolling over; it isn't a day.
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
+}
+
+export function isCalendarDay(value: unknown): value is string {
+  return calendarDay(value) !== null;
+}
+
+function parseConversion(input: unknown): Parsed<ConversionInput | null> {
+  if (input === null || input === undefined) return { ok: true, value: null };
+  const raw = record(input);
+  if (!raw) return fail("Invalid request.");
+  switch (raw.kind) {
+    case "keep":
+      return { ok: true, value: { kind: "keep" } };
+    case "published": {
+      const day = calendarDay(raw.day);
+      return day ? { ok: true, value: { kind: "published", day } } : fail("Enter a valid date.");
+    }
+    case "manual": {
+      const baseCents = positiveCents(raw.baseCents);
+      return baseCents === null
+        ? fail("Enter a converted total greater than zero.")
+        : { ok: true, value: { kind: "manual", baseCents } };
+    }
+    case "stored": {
+      const baseCents = positiveCents(raw.baseCents);
+      const { rate, source } = raw;
+      if (baseCents === null) return fail("Invalid request.");
+      if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) return fail("Invalid request.");
+      if (source !== "published" && source !== "manual") return fail("Invalid request.");
+      const rateDate = source === "published" ? calendarDay(raw.rateDate) : null;
+      if (source === "published" && rateDate === null) return fail("Invalid request.");
+      return { ok: true, value: { kind: "stored", baseCents, rate, source, rateDate } };
+    }
+    default:
+      return fail("Invalid request.");
+  }
+}
 
 export function parseExpenseInput(input: unknown): Parsed<ExpenseInput> {
   const raw = record(input);
@@ -150,6 +205,9 @@ export function parseExpenseInput(input: unknown): Parsed<ExpenseInput> {
 
   const code = currency(raw.currency);
   if (!code) return fail("Pick a supported currency.");
+
+  const conversion = parseConversion(raw.conversion);
+  if (!conversion.ok) return conversion;
 
   const createdAt = timestamp(raw.createdAt);
   if (!createdAt) return fail("Enter a valid date.");
@@ -222,6 +280,7 @@ export function parseExpenseInput(input: unknown): Parsed<ExpenseInput> {
       description: description.value,
       amountCents,
       currency: code,
+      conversion: conversion.value,
       createdAt,
       splitMode,
       createdBy,

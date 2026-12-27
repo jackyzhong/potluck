@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 
+import { homeGroupData } from "./conversion.ts";
 import type { Expense, GroupData, Payment, Split } from "./ledger.ts";
 import { splitAmounts, type SplitSpec } from "./split.ts";
 
@@ -17,6 +18,7 @@ type FixtureSplit =
   | { mode: "exact"; amounts: Record<string, number> };
 
 export type Fixture = {
+  ledger: { base_currency: string };
   users: { id: string; name: string; created_at: string }[];
   expenses: (Omit<Expense, "ledger_id"> & { split: FixtureSplit })[];
   payments: (Omit<Payment, "ledger_id">)[];
@@ -53,7 +55,7 @@ export function toGroupData(fixture: Fixture): GroupData {
     }
   }
   const payments: Payment[] = fixture.payments.map((p) => ({ ...p, ledger_id }));
-  return { memberOrder, expenses, splits, payments };
+  return homeGroupData({ homeCurrency: fixture.ledger.base_currency, memberOrder, expenses, splits, payments });
 }
 
 // "CA$1,175.90"; negatives use a true minus before the currency ("−CA$12.50").

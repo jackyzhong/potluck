@@ -9,27 +9,36 @@ import {
   type Debt,
   type Payment
 } from "./balances.ts";
-
-type Expense = {
-  id: string;
-  ledger_id: string;
-  payer_id: string;
-  description: string | null;
-  amount_cents: number;
-  original_currency: string;
-  created_at: string;
-};
-type Split = { expense_id: string; user_id: string; amount_cents: number };
+import { convertCents, homeGroupData, type HomeExpense } from "./glow/conversion.ts";
+import type { Expense, Split } from "@/src/lib/types";
 
 type Ledger = {
   users: string[];
-  expenses: Expense[];
+  expenses: HomeExpense[];
   splits: Split[];
   payments: Payment[];
-  rates: Record<string, number>;
 };
 
-const RATES: Record<string, number> = { CAD: 1, USD: 1.37, JPY: 0.0091 };
+const HOME = "CAD";
+const RATES: Record<string, number> = { USD: 1.37, JPY: 0.0091 };
+
+/** A stored expense as the app saves it: foreign ones carry their converted total. */
+function stored(row: Pick<Expense, "id" | "payer_id" | "amount_cents" | "original_currency"> & Partial<Expense>): Expense {
+  const rate = RATES[row.original_currency];
+  const conversion = rate && {
+    base_amount_cents: Math.max(1, convertCents(row.amount_cents, rate, row.original_currency, HOME)),
+    exchange_rate: rate,
+    rate_source: "published" as const,
+    rate_date: "2026-02-01"
+  };
+  return {
+    ledger_id: "L",
+    description: row.id,
+    created_at: "2026-02-01T00:00:00.000Z",
+    ...conversion,
+    ...row
+  };
+}
 
 // Deterministic PRNG so a failure can be reproduced from its seed.
 function makeRandom(seed: number) {
@@ -40,13 +49,11 @@ function makeRandom(seed: number) {
   };
 }
 
-// Mixed currencies are deliberately opt-in: converting each split independently
-// does not conserve money (see PAR note below), so the conservation invariants
-// run at par, which is what the app actually does today.
-const MIXED = Object.keys(RATES);
-const PAR = ["CAD"];
+const CURRENCIES = [HOME, ...Object.keys(RATES)];
 
-function randomLedger(seed: number, withPayments: boolean, currencies: string[] = MIXED): Ledger {
+// Every invariant below runs over mixed currencies. The rows go through
+// homeGroupData first, as they do in the app.
+function randomLedger(seed: number, withPayments: boolean): Ledger {
   const rnd = makeRandom(seed);
   const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
 
@@ -59,15 +66,15 @@ function randomLedger(seed: number, withPayments: boolean, currencies: string[] 
   for (let i = 0; i < expenseCount; i++) {
     const id = `e${i}`;
     const total = 1 + Math.floor(rnd() * 50000);
-    expenses.push({
-      id,
-      ledger_id: "L",
-      payer_id: pick(users),
-      description: `expense ${i}`,
-      amount_cents: total,
-      original_currency: pick(currencies),
-      created_at: new Date(Date.UTC(2026, 0, (i % 28) + 1)).toISOString()
-    });
+    expenses.push(
+      stored({
+        id,
+        payer_id: pick(users),
+        amount_cents: total,
+        original_currency: pick(CURRENCIES),
+        created_at: new Date(Date.UTC(2026, 0, (i % 28) + 1)).toISOString()
+      })
+    );
 
     // Uneven split across a random non-empty subset; the last participant
     // absorbs the remainder, the way the app's EQUAL mode does.
@@ -94,17 +101,17 @@ function randomLedger(seed: number, withPayments: boolean, currencies: string[] 
         payer_id: payer,
         payee_id: pick(others),
         amount_cents: 1 + Math.floor(rnd() * 20000),
-        original_currency: pick(currencies),
+        original_currency: HOME,
         note: null,
         created_at: new Date(Date.UTC(2026, 1, (i % 28) + 1)).toISOString()
       });
     }
   }
 
-  return { users, expenses, splits, payments, rates: RATES };
+  return { users, ...homeGroupData({ homeCurrency: HOME, memberOrder: users, expenses, splits, payments }) };
 }
 
-const net = (l: Ledger) => getNetBalances(l.expenses, l.splits, l.payments, l.rates);
+const net = (l: Ledger) => getNetBalances(l.expenses, l.splits, l.payments);
 const sumDebts = (debts: Debt[]) => debts.reduce((total, d) => total + d.amountCents, 0);
 
 /** Turn each suggested transfer into the payment that settles it. */
@@ -115,8 +122,7 @@ function payOff(ledger: Ledger, debts: Debt[]): Ledger {
     payer_id: debt.debtorId,
     payee_id: debt.creditorId,
     amount_cents: debt.amountCents,
-    // Debts are already normalized to the base currency, so settle at par.
-    original_currency: "CAD",
+    original_currency: HOME,
     note: null,
     created_at: new Date(Date.UTC(2026, 5, 1)).toISOString()
   }));
@@ -136,8 +142,7 @@ test("a member's breakdown always reconciles to their net balance", () => {
           user,
           ledger.expenses,
           ledger.splits,
-          ledger.payments,
-          ledger.rates
+          ledger.payments
         );
 
         assert.equal(
@@ -163,7 +168,7 @@ test("a member's breakdown always reconciles to their net balance", () => {
 test("net balances sum to zero, with and without payments", () => {
   for (const seed of SEEDS) {
     for (const withPayments of [false, true]) {
-      const ledger = randomLedger(seed, withPayments, PAR);
+      const ledger = randomLedger(seed, withPayments);
       const total = Object.values(net(ledger)).reduce((a, b) => a + b, 0);
       assert.equal(total, 0, `seed ${seed} (payments=${withPayments}): balances do not sum to zero`);
     }
@@ -172,14 +177,14 @@ test("net balances sum to zero, with and without payments", () => {
 
 test("settling every simplified transfer leaves the whole group at zero", () => {
   for (const seed of SEEDS) {
-    const ledger = randomLedger(seed, true, PAR);
-    const settled = payOff(ledger, getSimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments, ledger.rates));
+    const ledger = randomLedger(seed, true);
+    const settled = payOff(ledger, getSimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments));
 
     for (const [user, balance] of Object.entries(net(settled))) {
       assert.equal(balance, 0, `seed ${seed}: ${user} is not settled after paying every suggested transfer`);
     }
     assert.equal(
-      getSimplifiedDebts(settled.expenses, settled.splits, settled.payments, settled.rates).length,
+      getSimplifiedDebts(settled.expenses, settled.splits, settled.payments).length,
       0,
       `seed ${seed}: transfers remain after settling all of them`
     );
@@ -188,10 +193,10 @@ test("settling every simplified transfer leaves the whole group at zero", () => 
 
 test("settling every unsimplified transfer leaves the whole group at zero", () => {
   for (const seed of SEEDS) {
-    const ledger = randomLedger(seed, true, PAR);
+    const ledger = randomLedger(seed, true);
     const settled = payOff(
       ledger,
-      getUnsimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments, ledger.rates)
+      getUnsimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments)
     );
 
     for (const [user, balance] of Object.entries(net(settled))) {
@@ -202,9 +207,9 @@ test("settling every unsimplified transfer leaves the whole group at zero", () =
 
 test("simplifying never moves more money than paying pairwise", () => {
   for (const seed of SEEDS) {
-    const ledger = randomLedger(seed, true, PAR);
-    const pairwise = getUnsimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments, ledger.rates);
-    const simplified = getSimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments, ledger.rates);
+    const ledger = randomLedger(seed, true);
+    const pairwise = getUnsimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments);
+    const simplified = getSimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments);
 
     assert.ok(
       sumDebts(simplified) <= sumDebts(pairwise),
@@ -220,20 +225,13 @@ test("simplifying never moves more money than paying pairwise", () => {
 test("a payment moves exactly its amount between two people", () => {
   const base: Ledger = {
     users: ["alice", "carol"],
-    expenses: [
-      {
-        id: "e1",
-        ledger_id: "L",
-        payer_id: "carol",
-        description: "Taxi",
-        amount_cents: 2000,
-        original_currency: "CAD",
-        created_at: "2026-02-01T00:00:00.000Z"
-      }
-    ],
-    splits: [{ expense_id: "e1", user_id: "alice", amount_cents: 2000 }],
-    payments: [],
-    rates: RATES
+    ...homeGroupData<Payment>({
+      homeCurrency: HOME,
+      memberOrder: ["alice", "carol"],
+      expenses: [stored({ id: "e1", payer_id: "carol", amount_cents: 2000, original_currency: "CAD" })],
+      splits: [{ expense_id: "e1", user_id: "alice", amount_cents: 2000 }],
+      payments: []
+    })
   };
 
   assert.deepEqual(net(base), { carol: 2000, alice: -2000 });
@@ -241,19 +239,19 @@ test("a payment moves exactly its amount between two people", () => {
   const partly = payOff(base, [{ debtorId: "alice", creditorId: "carol", amountCents: 500 }]);
   assert.deepEqual(net(partly), { carol: 1500, alice: -1500 });
   assert.deepEqual(
-    getUnsimplifiedDebts(partly.expenses, partly.splits, partly.payments, partly.rates),
+    getUnsimplifiedDebts(partly.expenses, partly.splits, partly.payments),
     [{ debtorId: "alice", creditorId: "carol", amountCents: 1500 }]
   );
 
   const exactly = payOff(base, [{ debtorId: "alice", creditorId: "carol", amountCents: 2000 }]);
   assert.deepEqual(net(exactly), { carol: 0, alice: 0 });
-  assert.equal(getUnsimplifiedDebts(exactly.expenses, exactly.splits, exactly.payments, exactly.rates).length, 0);
+  assert.equal(getUnsimplifiedDebts(exactly.expenses, exactly.splits, exactly.payments).length, 0);
 
   // Overpaying is allowed and simply reverses who is owed.
   const overpaid = payOff(base, [{ debtorId: "alice", creditorId: "carol", amountCents: 3000 }]);
   assert.deepEqual(net(overpaid), { carol: -1000, alice: 1000 });
   assert.deepEqual(
-    getUnsimplifiedDebts(overpaid.expenses, overpaid.splits, overpaid.payments, overpaid.rates),
+    getUnsimplifiedDebts(overpaid.expenses, overpaid.splits, overpaid.payments),
     [{ debtorId: "carol", creditorId: "alice", amountCents: 1000 }]
   );
 });
@@ -274,12 +272,11 @@ test("paying someone you owe nothing makes them your debtor", () => {
         note: "spotted you",
         created_at: "2026-02-01T00:00:00.000Z"
       }
-    ],
-    rates: RATES
+    ]
   };
 
   assert.deepEqual(net(ledger), { alice: 1500, bob: -1500 });
-  assert.deepEqual(getSimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments, ledger.rates), [
+  assert.deepEqual(getSimplifiedDebts(ledger.expenses, ledger.splits, ledger.payments), [
     { debtorId: "bob", creditorId: "alice", amountCents: 1500 }
   ]);
 });
@@ -300,63 +297,49 @@ test("a member's payments appear on the correct side of their breakdown", () => 
         note: "rent",
         created_at: "2026-02-01T00:00:00.000Z"
       }
-    ],
-    rates: RATES
+    ]
   };
 
-  const alice = getMemberBreakdown("alice", ledger.expenses, ledger.splits, ledger.payments, ledger.rates);
+  const alice = getMemberBreakdown("alice", ledger.expenses, ledger.splits, ledger.payments);
   assert.equal(alice.paymentsMade.length, 1);
   assert.equal(alice.paymentsReceived.length, 0);
   assert.equal(alice.paymentsMade[0].counterpartyId, "bob");
   assert.equal(alice.paymentsMade[0].note, "rent");
   assert.equal(alice.netCents, 1500);
 
-  const bob = getMemberBreakdown("bob", ledger.expenses, ledger.splits, ledger.payments, ledger.rates);
+  const bob = getMemberBreakdown("bob", ledger.expenses, ledger.splits, ledger.payments);
   assert.equal(bob.paymentsReceived.length, 1);
   assert.equal(bob.paymentsMade.length, 0);
   assert.equal(bob.paymentsReceived[0].counterpartyId, "alice");
   assert.equal(bob.netCents, -1500);
 });
 
-// Known gap — see KNOWN-ISSUES 1.5. Converting every split independently rounds
-// each one, so the shares need not add back up to the converted expense total,
-// and cents appear or vanish. Unskip this when the multi-currency work lands;
-// it is the acceptance test for it.
-test(
-  "mixed currencies conserve money",
-  { skip: "known gap: per-split rounding loses cents, see KNOWN-ISSUES 1.5" },
-  () => {
-    // Minimal reproduction: 16344 USD at 1.37, split evenly two ways.
-    // Payer is credited round(16344 * 1.37) = 22391.
-    // Shares are charged round(8172 * 1.37) * 2 = 22392. One cent from nowhere.
-    const ledger: Ledger = {
-      users: ["alice", "bob"],
-      expenses: [
-        {
-          id: "e1",
-          ledger_id: "L",
-          payer_id: "alice",
-          description: "dinner",
-          amount_cents: 16344,
-          original_currency: "USD",
-          created_at: "2026-02-01T00:00:00.000Z"
-        }
-      ],
+// The case that used to lose a cent, and the reason shares are carved out of
+// the converted total instead of being converted one by one: 16344 USD at 1.37
+// is 22391, but each half (8172) alone rounds to 11196, and two of those are 22392.
+test("mixed currencies conserve money", () => {
+  const ledger: Ledger = {
+    users: ["alice", "bob"],
+    ...homeGroupData<Payment>({
+      homeCurrency: HOME,
+      memberOrder: ["alice", "bob"],
+      expenses: [stored({ id: "e1", payer_id: "alice", amount_cents: 16344, original_currency: "USD" })],
       splits: [
         { expense_id: "e1", user_id: "alice", amount_cents: 8172 },
         { expense_id: "e1", user_id: "bob", amount_cents: 8172 }
       ],
-      payments: [],
-      rates: RATES
-    };
+      payments: []
+    })
+  };
+  assert.equal(ledger.expenses[0].amount_cents, 22391);
+  assert.deepEqual(net(ledger), { alice: 11195, bob: -11195 });
 
-    const total = Object.values(net(ledger)).reduce((a, b) => a + b, 0);
-    assert.equal(total, 0, "converting splits independently did not conserve money");
-
-    for (const seed of SEEDS) {
-      const mixed = randomLedger(seed, true, MIXED);
-      const sum = Object.values(net(mixed)).reduce((a, b) => a + b, 0);
-      assert.equal(sum, 0, `seed ${seed}: mixed-currency balances do not sum to zero`);
-    }
+  let foreign = 0;
+  for (const seed of SEEDS) {
+    const mixed = randomLedger(seed, true);
+    foreign += mixed.expenses.filter((e) => e.original).length;
+    const sum = Object.values(net(mixed)).reduce((a, b) => a + b, 0);
+    assert.equal(sum, 0, `seed ${seed}: mixed-currency balances do not sum to zero`);
   }
-);
+  assert.ok(foreign > 500, "the random groups should be full of foreign expenses");
+});

@@ -38,7 +38,14 @@ function Meta({ item, currency }: { item: LedgerItem; currency: string }) {
   return (
     <>
       {item.dateLabel} · {item.payer.isViewer ? "You" : item.payer.name} paid{" "}
-      <Money cents={row.totalCents} currency={currency} />
+      {row.original ? (
+        <>
+          <Money cents={row.original.cents} currency={row.original.currency} />
+          {row.original.converted ? null : " at 1:1"}
+        </>
+      ) : (
+        <Money cents={row.totalCents} currency={currency} />
+      )}
     </>
   );
 }

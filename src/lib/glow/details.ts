@@ -4,6 +4,34 @@
 //
 // Sign convention as everywhere: positive means others owe the viewer more.
 
+import type { Expense, Split } from "@/src/lib/types";
+import { storedConversion } from "./conversion.ts";
+
+/**
+ * Everything `restoreExpense` needs to put a deleted expense back exactly as it
+ * was, exchange rate included. Takes the stored rows, not the converted ones.
+ */
+export function undoSnapshot(expense: Expense, splits: readonly Split[]) {
+  const conversion = storedConversion(expense);
+  return {
+    payerId: expense.payer_id,
+    description: expense.description,
+    amountCents: expense.amount_cents,
+    currency: expense.original_currency,
+    conversion: conversion && { kind: "stored" as const, ...conversion },
+    createdAt: expense.created_at,
+    splitMode: expense.split_mode ?? null,
+    createdBy: expense.created_by ?? null,
+    splits: splits
+      .filter((s) => s.expense_id === expense.id)
+      .map((s) => ({
+        userId: s.user_id,
+        amountCents: s.amount_cents,
+        weight: s.weight === null || s.weight === undefined ? null : Number(s.weight)
+      }))
+  };
+}
+
 export type DetailsInput = {
   /** The expense's stored split mode. Null on rows saved before T04: "custom split". */
   splitMode: string | null | undefined;

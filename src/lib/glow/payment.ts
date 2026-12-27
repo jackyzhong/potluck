@@ -3,13 +3,6 @@
 
 import type { PairBalance } from "./ledger.ts";
 
-/** Digits after the point for a currency. CAD, USD and EUR are 2; JPY would be 0. */
-export function currencyDecimals(code: string): number {
-  const digits = new Intl.NumberFormat("en-US", { style: "currency", currency: code }).resolvedOptions()
-    .maximumFractionDigits;
-  return digits ?? 2;
-}
-
 /**
  * What was typed in the amount field, as integer cents. Null when it isn't a
  * positive amount: empty, negative, letters, or more decimals than the currency has.

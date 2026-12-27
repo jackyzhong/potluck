@@ -10,9 +10,10 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteExpense, restoreExpense } from "@/src/app/ledger/[id]/actions";
-import { detailsModel, type RowTone } from "@/src/lib/glow/details";
+import { conversionNote, storedConversion } from "@/src/lib/glow/conversion";
+import { dayString } from "@/src/lib/glow/composer";
+import { detailsModel, undoSnapshot, type RowTone } from "@/src/lib/glow/details";
 import { formatMoney } from "@/src/lib/glow/money";
-import type { Expense, Split } from "@/src/lib/glow/ledger";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { ConfirmStrip } from "./ConfirmStrip";
@@ -25,9 +26,6 @@ import { useHydrated } from "./useHydrated";
 import { setComposerPrefill } from "./composerPrefill";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
-// Rows saved after T04 carry these two; older rows have them null.
-type ExpenseRow = Expense & { split_mode?: string | null; created_by?: string | null };
 
 const rowTone: Record<RowTone, string> = {
   muted: "text-text-muted",
@@ -45,7 +43,7 @@ function Pill({ children }: { children: React.ReactNode }) {
 }
 
 export function ExpenseDetails({ id }: { id: string }) {
-  const { data, currency, slots } = useGlowData();
+  const { data, stored, currency, slots } = useGlowData();
   const hydrated = useHydrated();
   const { viewerId, members } = useViewer();
   const nav = usePanelNav();
@@ -68,15 +66,18 @@ export function ExpenseDetails({ id }: { id: string }) {
     }
   }, [confirming]);
 
-  const expense = data.expenses.find((e) => e.id === id) as ExpenseRow | undefined;
+  // `expense` counts in the home currency; `entered` is the row as it was saved.
+  const expense = data.expenses.find((e) => e.id === id);
+  const entered = stored.expenses.find((e) => e.id === id);
   const gone = deleted && !expense;
   const { dispatch } = nav;
   useEffect(() => {
     if (gone) dispatch({ type: "deleted" });
   }, [gone, dispatch]);
   // The row can vanish under us (deleted elsewhere, or by us a moment ago).
-  if (!expense) return null;
+  if (!expense || !entered) return null;
 
+  const conversion = storedConversion(entered);
   const shares: Record<string, number> = {};
   for (const s of data.splits) {
     if (s.expense_id === id) shares[s.user_id] = (shares[s.user_id] ?? 0) + s.amount_cents;
@@ -98,30 +99,7 @@ export function ExpenseDetails({ id }: { id: string }) {
 
   const remove = () => {
     setError(null);
-    const snapshotSplits = (data.splits as (Split & { weight?: number | string | null })[])
-      .filter((s) => s.expense_id === expense.id)
-      .map((s) => ({
-        userId: s.user_id,
-        amountCents: s.amount_cents,
-        weight: s.weight === null || s.weight === undefined ? null : Number(s.weight)
-      }));
-    const splitMode =
-      expense.split_mode === "equal" ||
-      expense.split_mode === "exact" ||
-      expense.split_mode === "percent" ||
-      expense.split_mode === "shares"
-        ? expense.split_mode
-        : null;
-    const snapshot = {
-      payerId: expense.payer_id,
-      description: expense.description,
-      amountCents: expense.amount_cents,
-      currency: expense.original_currency,
-      createdAt: expense.created_at,
-      splitMode,
-      createdBy: expense.created_by ?? null,
-      splits: snapshotSplits
-    };
+    const snapshot = undoSnapshot(entered, stored.splits);
     startTransition(async () => {
       try {
         const result = await deleteExpense(expense.ledger_id, expense.id);
@@ -145,7 +123,6 @@ export function ExpenseDetails({ id }: { id: string }) {
     });
   };
 
-  const expenseCurrency = expense.original_currency || currency;
   const viewerSignedNet =
     viewerId !== null
       ? (expense.payer_id === viewerId ? expense.amount_cents : 0) - (shares[viewerId] ?? 0)
@@ -154,12 +131,12 @@ export function ExpenseDetails({ id }: { id: string }) {
     viewerSignedNet > 0 ? (
       <>
         It&apos;ll be removed for everyone, and you&apos;ll be owed{" "}
-        <strong className="tabular-nums">{formatMoney(viewerSignedNet, { currency: expenseCurrency })}</strong> less.
+        <strong className="tabular-nums">{formatMoney(viewerSignedNet, { currency })}</strong> less.
       </>
     ) : viewerSignedNet < 0 ? (
       <>
         It&apos;ll be removed for everyone, and you&apos;ll owe{" "}
-        <strong className="tabular-nums">{formatMoney(-viewerSignedNet, { currency: expenseCurrency })}</strong> less.
+        <strong className="tabular-nums">{formatMoney(-viewerSignedNet, { currency })}</strong> less.
       </>
     ) : (
       "It'll be removed for everyone."
@@ -170,8 +147,23 @@ export function ExpenseDetails({ id }: { id: string }) {
     <>
       <div className="-mt-1">
         <div className="text-[44px] font-extrabold leading-[1.05] tracking-[-0.03em]">
-          <Money cents={expense.amount_cents} currency={expense.original_currency || currency} />
+          <Money cents={entered.amount_cents} currency={entered.original_currency} />
         </div>
+        {expense.original ? (
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[length:var(--text-body)]">
+            <span className="font-bold">
+              Counts as <Money cents={expense.amount_cents} currency={currency} />
+            </span>
+            {/* "today's rate" depends on the viewer's own day, like the date below. */}
+            <span className="min-h-[1lh] text-[length:var(--text-meta)] text-text-muted">
+              {conversion === null
+                ? "One for one, from before exchange rates. Edit it to use a real one."
+                : hydrated
+                  ? conversionNote(conversion, entered.original_currency, currency, dayString(new Date()))
+                  : null}
+            </span>
+          </div>
+        ) : null}
         <div className="mt-1 min-h-[1lh] text-[length:var(--text-meta)] text-text-muted">
           {/* The day depends on the viewer's time zone, so it waits for the browser (useHydrated). */}
           {hydrated ? model.meta : null}
@@ -268,12 +260,13 @@ export function ExpenseDetails({ id }: { id: string }) {
             onClick={() => {
               // Same description, amount, payer and split (mode and weights too);
               // dated today (docs/03).
-              const rows = (data.splits as (Split & { weight?: number | string | null })[])
+              const rows = stored.splits
                 .filter((s) => s.expense_id === id)
                 .map((s) => ({ userId: s.user_id, amountCents: s.amount_cents, weight: s.weight ?? null }));
               setComposerPrefill({
                 description: expense.description,
-                amountCents: expense.amount_cents,
+                amountCents: entered.amount_cents,
+                currency: entered.original_currency,
                 payerId: expense.payer_id,
                 participantIds: rows.map((r) => r.userId),
                 splitMode: expense.split_mode ?? null,

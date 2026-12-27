@@ -8,13 +8,26 @@
 // the one thing an action must never allow is reaching a row in a *different*
 // ledger by passing that row's id alongside a ledger id the caller knows.
 
-import { db } from "@/src/lib/server/supabase";
 import {
+  convertCents,
+  currencyName,
+  impliedRate,
+  keptBaseCents,
+  storedConversion,
+  type StoredConversion
+} from "@/src/lib/glow/conversion";
+import { formatMoney } from "@/src/lib/glow/money";
+import { lookUpRate } from "@/src/lib/server/rates";
+import { db } from "@/src/lib/server/supabase";
+import type { Expense } from "@/src/lib/types";
+import {
+  LIMITS,
   isUuid,
   parseExpenseInput,
   parseMemberName,
   parsePaymentInput,
-  type ActionResult
+  type ActionResult,
+  type ExpenseInput
 } from "@/src/lib/validation";
 
 export type Member = { id: string; name: string; is_placeholder: boolean; archived_at: string | null };
@@ -40,6 +53,13 @@ async function allMembers(ledgerId: string, userIds: string[]): Promise<boolean>
     .in("id", unique);
   if (error) throw error;
   return count === unique.length;
+}
+
+/** The currency the group settles in, or null when there is no such group. */
+async function homeCurrencyOf(ledgerId: string): Promise<string | null> {
+  const { data, error } = await db.from("ledgers").select("base_currency").eq("id", ledgerId).maybeSingle();
+  if (error) throw error;
+  return data ? String(data.base_currency) : null;
 }
 
 // --- Members ---------------------------------------------------------------
@@ -117,17 +137,116 @@ export async function restoreMember(ledgerId: unknown, memberId: unknown): Promi
 
 // --- Expenses --------------------------------------------------------------
 
-/** Create an expense (`expenseId` null) or replace one, together with its splits. */
+/**
+ * What an expense counts as in the home currency, ready to store. Null means it
+ * counts as entered. The browser only says which rate to use; the rate itself
+ * is looked up or read back here, so the stored one is never the browser's word.
+ */
+async function resolveConversion(
+  ledgerId: string,
+  expenseId: string | null,
+  expense: ExpenseInput,
+  home: string
+): Promise<ActionResult<StoredConversion | null>> {
+  const { conversion, currency, amountCents } = expense;
+  if (currency === home) return { ok: true, data: null };
+  if (!conversion) return rejected("Choose how to convert this expense.");
+
+  const checked = (value: StoredConversion): ActionResult<StoredConversion> => {
+    if (value.baseCents < 1 || value.rate <= 0) {
+      return rejected(`That comes to less than ${formatMoney(1, { currency: home })}.`);
+    }
+    if (value.baseCents > LIMITS.amountCents) return rejected("That amount is too large.");
+    return { ok: true, data: value };
+  };
+
+  switch (conversion.kind) {
+    case "published": {
+      const found = await lookUpRate(currency, home, conversion.day);
+      if (!found) {
+        return rejected(
+          `Couldn't get a rate for the ${currencyName(currency)}. Type what it came to in ${home} instead.`
+        );
+      }
+      return checked({
+        baseCents: convertCents(amountCents, found.rate, currency, home),
+        rate: found.rate,
+        source: "published",
+        rateDate: found.date
+      });
+    }
+
+    case "manual":
+      return checked({
+        baseCents: conversion.baseCents,
+        rate: impliedRate(amountCents, conversion.baseCents, currency, home),
+        source: "manual",
+        rateDate: null
+      });
+
+    case "keep": {
+      if (expenseId === null) return rejected("Invalid request.");
+      const { data, error } = await db
+        .from("expenses")
+        .select("amount_cents, original_currency, base_amount_cents, exchange_rate, rate_source, rate_date")
+        .eq("id", expenseId)
+        .eq("ledger_id", ledgerId)
+        .maybeSingle();
+      if (error) return failed("resolveConversion", error);
+      if (!data) return rejected("That expense no longer exists.");
+      const row = data as Pick<Expense, "amount_cents" | "original_currency"> & Parameters<typeof storedConversion>[0];
+      if (row.original_currency !== currency) return rejected("Choose how to convert this expense.");
+      const stored = storedConversion(row);
+      if (!stored) return { ok: true, data: null };
+      return checked({
+        ...stored,
+        baseCents: keptBaseCents(stored, row.amount_cents, amountCents, currency, home)
+      });
+    }
+
+    case "stored":
+      return checked({
+        baseCents: conversion.baseCents,
+        rate: conversion.rate,
+        source: conversion.source,
+        rateDate: conversion.rateDate
+      });
+  }
+}
+
+const conversionArgs = (c: StoredConversion | null) => ({
+  p_base_amount_cents: c?.baseCents ?? null,
+  p_exchange_rate: c?.rate ?? null,
+  p_rate_source: c?.source ?? null,
+  p_rate_date: c?.rateDate ?? null
+});
+
+/**
+ * Create an expense (`expenseId` null) or replace one, together with its splits.
+ * Returns the home-currency total that was stored, so the page can tell when
+ * the refreshed rows show it.
+ */
 export async function saveExpense(
   ledgerId: unknown,
   expenseId: unknown,
   input: unknown
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; baseCents: number | null }>> {
   if (!isUuid(ledgerId)) return rejected("Invalid request.");
   if (expenseId !== null && !isUuid(expenseId)) return rejected("Invalid request.");
   const parsed = parseExpenseInput(input);
   if (!parsed.ok) return parsed;
   const expense = parsed.value;
+  if (expense.conversion?.kind === "stored") return rejected("Invalid request.");
+
+  let conversion: ActionResult<StoredConversion | null>;
+  try {
+    const home = await homeCurrencyOf(ledgerId);
+    if (home === null) return rejected("This group no longer exists.");
+    conversion = await resolveConversion(ledgerId, expenseId, expense, home);
+  } catch (error) {
+    return failed("saveExpense conversion", error);
+  }
+  if (!conversion.ok) return conversion;
 
   // One transaction, and the database re-checks ledger membership, the
   // expense's ledger, the creator's membership and the split total itself. See
@@ -142,13 +261,14 @@ export async function saveExpense(
     p_created_at: expense.createdAt,
     p_splits: expense.splits.map((s) => ({ user_id: s.userId, amount_cents: s.amountCents, weight: s.weight })),
     p_split_mode: expense.splitMode,
-    p_created_by: expense.createdBy
+    p_created_by: expense.createdBy,
+    ...conversionArgs(conversion.data)
   });
 
   if (error?.code === "P0002") return rejected("That expense no longer exists.");
   if (error?.code === "22023") return rejected("Everyone on an expense must be in this group.");
   if (error || typeof data !== "string") return failed("saveExpense", error);
-  return { ok: true, data: { id: data } };
+  return { ok: true, data: { id: data, baseCents: conversion.data?.baseCents ?? null } };
 }
 
 export async function deleteExpense(ledgerId: unknown, expenseId: unknown): Promise<ActionResult> {
@@ -167,7 +287,7 @@ export async function deleteExpense(ledgerId: unknown, expenseId: unknown): Prom
   return { ok: true, data: undefined };
 }
 
-/** Re-insert a previously deleted expense with its original id, timestamps, splits, and creator (D26). */
+/** Re-insert a previously deleted expense with its original id, timestamps, splits, creator and exchange rate (D26). */
 export async function restoreExpense(
   ledgerId: unknown,
   expenseId: unknown,
@@ -177,6 +297,21 @@ export async function restoreExpense(
   const parsed = parseExpenseInput(input);
   if (!parsed.ok) return parsed;
   const expense = parsed.value;
+
+  // Undo puts back exactly what was there. No conversion on a foreign expense
+  // means it was counting one for one, and it goes on doing that.
+  let conversion: ActionResult<StoredConversion | null> = { ok: true, data: null };
+  if (expense.conversion) {
+    if (expense.conversion.kind !== "stored") return rejected("Invalid request.");
+    try {
+      const home = await homeCurrencyOf(ledgerId);
+      if (home === null) return rejected("That group no longer exists.");
+      conversion = await resolveConversion(ledgerId, expenseId, expense, home);
+    } catch (error) {
+      return failed("restoreExpense conversion", error);
+    }
+    if (!conversion.ok) return conversion;
+  }
 
   const { data, error } = await db.rpc("restore_expense", {
     p_ledger_id: ledgerId,
@@ -188,7 +323,8 @@ export async function restoreExpense(
     p_created_at: expense.createdAt,
     p_splits: expense.splits.map((s) => ({ user_id: s.userId, amount_cents: s.amountCents, weight: s.weight })),
     p_split_mode: expense.splitMode,
-    p_created_by: expense.createdBy
+    p_created_by: expense.createdBy,
+    ...conversionArgs(conversion.data)
   });
 
   if (error?.code === "P0002") return rejected("That group no longer exists.");
@@ -198,6 +334,33 @@ export async function restoreExpense(
 }
 
 // --- Payments --------------------------------------------------------------
+
+/**
+ * Payments have no exchange rate, so one in another currency would count one
+ * for one. The form only ever offers the home currency; this is the check that
+ * holds for a direct POST. A payment already stored in another currency can
+ * still be corrected in it. See KNOWN-ISSUES 1.6.
+ */
+async function paymentCurrencyProblem(
+  ledgerId: string,
+  paymentId: string | null,
+  currency: string
+): Promise<string | null> {
+  const home = await homeCurrencyOf(ledgerId);
+  if (home === null) return "This group no longer exists.";
+  if (currency === home) return null;
+  if (paymentId !== null) {
+    const { data, error } = await db
+      .from("payments")
+      .select("original_currency")
+      .eq("id", paymentId)
+      .eq("ledger_id", ledgerId)
+      .maybeSingle();
+    if (error) throw error;
+    if (data?.original_currency === currency) return null;
+  }
+  return `Payments in this group are recorded in ${home}.`;
+}
 
 /** Record a payment (`paymentId` null) or correct an existing one. */
 export async function savePayment(
@@ -216,11 +379,14 @@ export async function savePayment(
     : [payment.payerId, payment.payeeId];
 
   try {
-    if (!(await allMembers(ledgerId, memberIds))) {
-      return rejected("Everyone on a payment must be in this group.");
-    }
+    const [known, currencyProblem] = await Promise.all([
+      allMembers(ledgerId, memberIds),
+      paymentCurrencyProblem(ledgerId, paymentId, payment.currency)
+    ]);
+    if (!known) return rejected("Everyone on a payment must be in this group.");
+    if (currencyProblem) return rejected(currencyProblem);
   } catch (error) {
-    return failed("savePayment membership check", error);
+    return failed("savePayment checks", error);
   }
 
   const fields = {
@@ -278,6 +444,7 @@ export async function restorePayment(
     : [payment.payerId, payment.payeeId];
 
   try {
+    // No currency check: Undo puts back whatever was there.
     if (!(await allMembers(ledgerId, memberIds))) {
       return rejected("Everyone on a payment must be in this group.");
     }

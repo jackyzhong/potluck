@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import EmojiPicker, { Theme, type EmojiClickData } from "emoji-picker-react";
 import { Avatar } from "@/src/components/glow/Avatar";
 import { Button } from "@/src/components/glow/Button";
-import { PILL_OPTION_CLASS, PillPopover } from "@/src/components/glow/PillPopover";
-import { CheckIcon, ChevronLeftIcon } from "@/src/components/glow/icons";
+import { CurrencyPicker } from "@/src/components/glow/CurrencyPicker";
+import { ChevronLeftIcon } from "@/src/components/glow/icons";
 import { useDismiss } from "@/src/components/glow/useDismiss";
-import { CURRENCIES, CURRENCY_LIST } from "@/src/lib/currencies";
+import { CURRENCIES } from "@/src/lib/currencies";
 import type { AvatarSlot } from "@/src/lib/glow/avatar";
 import { browserStorage, recordVisitedGroup, writeStoredViewer } from "@/src/lib/glow/viewer";
 import { LIMITS } from "@/src/lib/validation";
@@ -263,41 +263,14 @@ export default function CreateGroupPage() {
 
           <div className="flex flex-wrap items-center gap-2 font-semibold">
             <span>Track balances in</span>
-            <PillPopover
-              trigger={currency}
+            <CurrencyPicker
+              label="Home currency"
+              value={currency}
+              onChange={setCurrency}
               triggerClassName="h-11 gap-1.5 rounded-pill bg-surface-muted-2 px-3.5 text-text"
-              ariaLabel={`Base currency: ${selectedCurrency.name}`}
-              menuLabel="Choose currency"
-              menuRole="listbox"
-            >
-              {(close) =>
-                CURRENCY_LIST.map((c) => {
-                  const selected = c.code === currency;
-                  return (
-                    <button
-                      key={c.code}
-                      type="button"
-                      role="option"
-                      data-nav="1"
-                      aria-selected={selected}
-                      onClick={() => {
-                        setCurrency(c.code);
-                        close();
-                      }}
-                      className={PILL_OPTION_CLASS}
-                    >
-                      <span className="w-10 font-extrabold">{c.code}</span>
-                      <span className="grow text-[length:var(--text-meta)] font-normal text-text-muted">
-                        {c.name}
-                      </span>
-                      {selected ? <CheckIcon size={16} className="shrink-0 text-positive" /> : null}
-                    </button>
-                  );
-                })
-              }
-            </PillPopover>
+            />
             <span className="text-[length:var(--text-meta)] font-normal text-text-muted">
-              {selectedCurrency.name}
+              {selectedCurrency.name}. Expenses in other currencies are converted to it.
             </span>
           </div>
 

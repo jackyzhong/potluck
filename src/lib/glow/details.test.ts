@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { detailsModel, detailsMeta, impactStrip, splitSentence, type DetailsInput } from "./details.ts";
+import { detailsModel, detailsMeta, impactStrip, splitSentence, undoSnapshot, type DetailsInput } from "./details.ts";
 
 const order = ["j", "s", "an", "al", "m", "jo"];
 const names: Record<string, string> = { j: "Sam", s: "Priya", an: "Marco", al: "Lena", m: "Theo", jo: "Nadia" };
@@ -110,4 +110,42 @@ test("meta leaves out 'added by' on old rows", () => {
 test("impactStrip: lent = total minus own share", () => {
   const s = impactStrip({ totalCents: 100, payerId: "a", shares: { a: 50, b: 50 }, viewerId: "a" });
   assert.deepEqual(s, { kind: "lent", label: "You paid, so you lent", cents: 50 });
+});
+
+test("undoSnapshot carries the rate, the entered amounts and the weights", () => {
+  const expense = {
+    id: "e1",
+    ledger_id: "L",
+    payer_id: "j",
+    description: "Ramen",
+    amount_cents: 5000,
+    original_currency: "JPY",
+    base_amount_cents: 4431,
+    exchange_rate: 0.0088629,
+    rate_source: "published" as const,
+    rate_date: "2026-09-18",
+    split_mode: "percent" as const,
+    created_by: "s",
+    created_at: "2026-09-18T12:00:00.000Z"
+  };
+  const splits = [
+    { expense_id: "e1", user_id: "j", amount_cents: 3000, weight: "60" as unknown as number },
+    { expense_id: "e1", user_id: "s", amount_cents: 2000, weight: 40 },
+    { expense_id: "e2", user_id: "s", amount_cents: 1 }
+  ];
+  const snapshot = undoSnapshot(expense, splits);
+  assert.equal(snapshot.amountCents, 5000);
+  assert.deepEqual(snapshot.conversion, {
+    kind: "stored",
+    baseCents: 4431,
+    rate: 0.0088629,
+    source: "published",
+    rateDate: "2026-09-18"
+  });
+  assert.deepEqual(snapshot.splits, [
+    { userId: "j", amountCents: 3000, weight: 60 },
+    { userId: "s", amountCents: 2000, weight: 40 }
+  ]);
+  // Never converted: nothing to put back but the row itself.
+  assert.equal(undoSnapshot({ ...expense, base_amount_cents: null }, splits).conversion, null);
 });

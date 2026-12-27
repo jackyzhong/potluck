@@ -1,6 +1,6 @@
 // A one-shot hand-off from "Duplicate" (T12) to the add composer (T13).
 //
-//   setComposerPrefill({ description, amountCents, payerId, participantIds });
+//   setComposerPrefill({ description, amountCents, currency, payerId, participantIds });
 //   nav.openAdd();
 //
 // The composer reads it when it mounts in add mode and clears it once it has,
@@ -18,7 +18,13 @@ import type { StoredRow } from "@/src/lib/glow/composerSplit";
 
 export type ComposerPrefill = {
   description: string | null;
+  /** In minor units of `currency`. */
   amountCents: number;
+  /**
+   * The currency the copied expense was entered in. Its rate isn't copied: a
+   * duplicate is dated today, so it gets today's.
+   */
+  currency: string;
   payerId: string;
   /** Members to include in the equal split. Ids that aren't current members are ignored. */
   participantIds: string[];

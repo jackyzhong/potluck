@@ -1,4 +1,5 @@
 export * from "./split.ts";
+export * from "./conversion.ts";
 export * from "./ledger.ts";
 
 export * from "./money.ts";

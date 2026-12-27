@@ -6,7 +6,7 @@
 // in src/lib/balances.ts). Nothing here re-derives a balance. Money is integer
 // cents; formatting happens at render, through <Money>.
 //
-// Amounts are taken at par (1:1), as everywhere in the Glow layer (PLAN D8).
+// Every amount is in the group's home currency; see ./conversion.ts.
 
 import { getMemberBreakdown, getSimplifiedDebts, getUnsimplifiedDebts } from "../balances.ts";
 import { joinNames } from "./composer.ts";
@@ -69,8 +69,8 @@ export type SettlePlan = {
 export function settlePlan(data: GroupData, simplified: boolean, viewerId: string | null): SettlePlan {
   const { expenses, splits, payments } = data;
   const debts = simplified
-    ? getSimplifiedDebts(expenses, splits, payments, {})
-    : getUnsimplifiedDebts(expenses, splits, payments, {});
+    ? getSimplifiedDebts(expenses, splits, payments)
+    : getUnsimplifiedDebts(expenses, splits, payments);
   // Array.prototype.sort is stable.
   const transfers = debts
     .map((d): SettleTransfer => ({ fromId: d.debtorId, toId: d.creditorId, amountCents: d.amountCents }))
@@ -201,7 +201,7 @@ export type MemberLines = {
 
 /** The itemised lines behind one member's row, from the existing `getMemberBreakdown`. */
 export function memberLines(data: GroupData, memberId: string): MemberLines {
-  const b = getMemberBreakdown(memberId, data.expenses, data.splits, data.payments, {});
+  const b = getMemberBreakdown(memberId, data.expenses, data.splits, data.payments);
   const line = (r: { expenseId: string; description: string | null; createdAt: string; amountCents: number }): BreakdownLine => ({
     expenseId: r.expenseId,
     description: r.description?.trim() || "Untitled expense",

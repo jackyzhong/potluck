@@ -1,5 +1,6 @@
 "use server";
 
+import { homeGroupData } from "@/src/lib/glow/conversion";
 import { memberTotals, type Payment } from "@/src/lib/glow/ledger";
 import { buildMemberOrder, type GlowMember } from "@/src/lib/glow/viewer";
 import { db } from "@/src/lib/server/supabase";
@@ -116,12 +117,15 @@ export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSu
 
     let viewerNetCents: number | null = null;
     if (viewer) {
-      const totals = memberTotals({
-        memberOrder: buildMemberOrder(members),
-        expenses: expensesByLedger.get(ledger.id) ?? [],
-        splits: splitsByLedger.get(ledger.id) ?? [],
-        payments: paymentsByLedger.get(ledger.id) ?? []
-      });
+      const totals = memberTotals(
+        homeGroupData({
+          homeCurrency: ledger.base_currency || "CAD",
+          memberOrder: buildMemberOrder(members),
+          expenses: expensesByLedger.get(ledger.id) ?? [],
+          splits: splitsByLedger.get(ledger.id) ?? [],
+          payments: paymentsByLedger.get(ledger.id) ?? []
+        })
+      );
       viewerNetCents = totals[viewer.id]?.net ?? 0;
     }
 

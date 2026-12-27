@@ -1,4 +1,9 @@
-import type { Expense, Split } from "@/src/lib/types";
+// Who owes whom. Every amount here is integer cents of the group's home
+// currency: `homeGroupData` (glow/conversion.ts) converts the rows first, and
+// `HomeExpense` is the type that proves it was done.
+
+import type { HomeExpense } from "./glow/conversion.ts";
+import type { Split } from "@/src/lib/types";
 
 export type Debt = {
   debtorId: string;
@@ -60,24 +65,11 @@ function indexSplitsByExpense(splits: Split[]): Map<string, Split[]> {
   return byExpense;
 }
 
-// Stub for fetching exchange rates.
-// In the future, this can be an external API call or DB query.
-// It should return a map of CurrencyCode -> Multiplier (to reach baseCurrency)
-export async function getExchangeRates(baseCurrency: string, currenciesUsed: string[]): Promise<Record<string, number>> {
-  const rates: Record<string, number> = {};
-  for (const c of currenciesUsed) {
-    rates[c] = 1.0; // Pegged at 1:1 for now
-  }
-  return rates;
-}
-
 // Calculates unsimplified debts (mutually cancelled).
-// amountCents is normalized to the base currency.
 export function getUnsimplifiedDebts(
-  expenses: Expense[],
+  expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[],
-  exchangeRates: Record<string, number>
+  payments: Payment[]
 ): Debt[] {
   // graph[debtor][creditor] = amount
   const graph: Record<string, Record<string, number>> = {};
@@ -85,14 +77,11 @@ export function getUnsimplifiedDebts(
 
   for (const expense of expenses) {
     const expenseSplits = splitsByExpense.get(expense.id) ?? [];
-    const rate = exchangeRates[expense.original_currency] || 1.0; // Fallback to 1.0
 
     for (const split of expenseSplits) {
       if (split.user_id !== expense.payer_id) {
-        const amountInBase = Math.round(split.amount_cents * rate);
-        
         if (!graph[split.user_id]) graph[split.user_id] = {};
-        graph[split.user_id][expense.payer_id] = (graph[split.user_id][expense.payer_id] || 0) + amountInBase;
+        graph[split.user_id][expense.payer_id] = (graph[split.user_id][expense.payer_id] || 0) + split.amount_cents;
       }
     }
   }
@@ -100,12 +89,9 @@ export function getUnsimplifiedDebts(
   // A settlement is the same edge pointing the other way: paying down a debt
   // and being owed that much are indistinguishable once the two are cancelled.
   for (const payment of payments) {
-    const rate = exchangeRates[payment.original_currency] || 1.0;
-    const amountInBase = Math.round(payment.amount_cents * rate);
-
     if (!graph[payment.payee_id]) graph[payment.payee_id] = {};
     graph[payment.payee_id][payment.payer_id] =
-      (graph[payment.payee_id][payment.payer_id] || 0) + amountInBase;
+      (graph[payment.payee_id][payment.payer_id] || 0) + payment.amount_cents;
   }
 
   // Cancel mutual debts
@@ -136,53 +122,45 @@ export function getUnsimplifiedDebts(
   return debts;
 }
 
-// Each person's overall position, normalized to the base currency.
+// Each person's overall position.
 // Positive means the group owes them; negative means they owe the group.
 export function getNetBalances(
-  expenses: Expense[],
+  expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[],
-  exchangeRates: Record<string, number>
+  payments: Payment[]
 ): Record<string, number> {
   const balances: Record<string, number> = {};
   const splitsByExpense = indexSplitsByExpense(splits);
 
   for (const expense of expenses) {
     const expenseSplits = splitsByExpense.get(expense.id) ?? [];
-    const rate = exchangeRates[expense.original_currency] || 1.0;
 
     // Payer is owed the total amount
-    const totalAmountBase = Math.round(expense.amount_cents * rate);
-    balances[expense.payer_id] = (balances[expense.payer_id] || 0) + totalAmountBase;
+    balances[expense.payer_id] = (balances[expense.payer_id] || 0) + expense.amount_cents;
 
     for (const split of expenseSplits) {
-      const splitAmountBase = Math.round(split.amount_cents * rate);
-      balances[split.user_id] = (balances[split.user_id] || 0) - splitAmountBase;
+      balances[split.user_id] = (balances[split.user_id] || 0) - split.amount_cents;
     }
   }
 
   // Handing money over pays down what you owe; receiving it settles what you
   // were owed.
   for (const payment of payments) {
-    const rate = exchangeRates[payment.original_currency] || 1.0;
-    const amountInBase = Math.round(payment.amount_cents * rate);
-
-    balances[payment.payer_id] = (balances[payment.payer_id] || 0) + amountInBase;
-    balances[payment.payee_id] = (balances[payment.payee_id] || 0) - amountInBase;
+    balances[payment.payer_id] = (balances[payment.payer_id] || 0) + payment.amount_cents;
+    balances[payment.payee_id] = (balances[payment.payee_id] || 0) - payment.amount_cents;
   }
 
   return balances;
 }
 
 // The expense-by-expense story behind one member's net balance, newest first.
-// Amounts are rounded exactly the way getNetBalances rounds them, so the total
-// here always reconciles with the figure shown against that member's name.
+// The total here always reconciles with the figure shown against that member's
+// name.
 export function getMemberBreakdown(
   userId: string,
-  expenses: Expense[],
+  expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[],
-  exchangeRates: Record<string, number>
+  payments: Payment[]
 ): MemberBreakdown {
   const splitsByExpense = indexSplitsByExpense(splits);
 
@@ -192,7 +170,6 @@ export function getMemberBreakdown(
   let owedTotalCents = 0;
 
   for (const expense of expenses) {
-    const rate = exchangeRates[expense.original_currency] || 1.0;
     const row = {
       expenseId: expense.id,
       description: expense.description,
@@ -200,14 +177,13 @@ export function getMemberBreakdown(
     };
 
     if (expense.payer_id === userId) {
-      const amountCents = Math.round(expense.amount_cents * rate);
-      paid.push({ ...row, amountCents });
-      paidTotalCents += amountCents;
+      paid.push({ ...row, amountCents: expense.amount_cents });
+      paidTotalCents += expense.amount_cents;
     }
 
     let shareCents = 0;
     for (const split of splitsByExpense.get(expense.id) ?? []) {
-      if (split.user_id === userId) shareCents += Math.round(split.amount_cents * rate);
+      if (split.user_id === userId) shareCents += split.amount_cents;
     }
     if (shareCents !== 0) {
       owed.push({ ...row, amountCents: shareCents });
@@ -223,8 +199,7 @@ export function getMemberBreakdown(
   for (const payment of payments) {
     if (payment.payer_id !== userId && payment.payee_id !== userId) continue;
 
-    const rate = exchangeRates[payment.original_currency] || 1.0;
-    const amountCents = Math.round(payment.amount_cents * rate);
+    const amountCents = payment.amount_cents;
     const isPayer = payment.payer_id === userId;
 
     const row: PaymentRow = {
@@ -259,12 +234,11 @@ export function getMemberBreakdown(
 }
 
 export function getSimplifiedDebts(
-  expenses: Expense[],
+  expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[],
-  exchangeRates: Record<string, number>
+  payments: Payment[]
 ): Debt[] {
-  const balances = getNetBalances(expenses, splits, payments, exchangeRates);
+  const balances = getNetBalances(expenses, splits, payments);
 
   const debtors = Object.entries(balances)
     .filter(([, bal]) => bal < 0)

@@ -6,8 +6,9 @@
 //
 // Sign convention, used everywhere: positive means others owe the viewer more.
 //
-// All amounts are taken at par (1:1), the way the app treats currencies today
-// (PLAN D8: multi-currency is out of scope).
+// Every amount is in the group's home currency. Foreign expenses are converted
+// before they get here, by `homeGroupData` in ./conversion.ts; rows keep what
+// was originally entered (`original`) only so it can be shown.
 //
 // `memberOrder` is the ledger's member ids in ledger order (users.created_at
 // ascending). Include archived members: they stay in history and in the
@@ -15,20 +16,21 @@
 
 import type { Expense, Split } from "@/src/lib/types";
 import { getMemberBreakdown, type Payment } from "../balances.ts";
+import type { HomeExpense, OriginalAmount } from "./conversion.ts";
 
-export type { Expense, Split, Payment };
+export type { Expense, HomeExpense, Split, Payment };
 
-/** One group's rows, as the ledger page loads them. */
+/** One group's rows in its home currency. Build it with `homeGroupData`. */
 export type GroupData = {
   memberOrder: string[];
-  expenses: Expense[];
+  expenses: HomeExpense[];
   splits: Split[];
   payments: Payment[];
 };
 
 /** Everything the ledger knows about one money event, oldest-first. */
 export type LedgerEvent =
-  | { kind: "expense"; expense: Expense; shares: Record<string, number> }
+  | { kind: "expense"; expense: HomeExpense; shares: Record<string, number> }
   | { kind: "payment"; payment: Payment };
 
 // ---------- events ----------
@@ -114,7 +116,7 @@ export type MemberTotals = {
 export function memberTotals(data: GroupData): Record<string, MemberTotals> {
   const out: Record<string, MemberTotals> = {};
   for (const id of data.memberOrder) {
-    const b = getMemberBreakdown(id, data.expenses, data.splits, data.payments, {});
+    const b = getMemberBreakdown(id, data.expenses, data.splits, data.payments);
     out[id] = {
       paid: b.paidTotalCents,
       share: b.owedTotalCents,
@@ -139,6 +141,8 @@ export type LedgerRow = {
   payeeId: string | null;
   note: string | null;
   totalCents: number;
+  /** What a foreign expense was entered as. Null for payments and home-currency expenses. */
+  original: OriginalAmount | null;
   involved: boolean;
   /** The viewer's signed impact, or null when not involved (counts as 0). */
   impactCents: number | null;
@@ -167,6 +171,7 @@ export function viewerLedger(data: GroupData, viewerId: string): LedgerRow[] {
         payeeId: null,
         note: null,
         totalCents: e.amount_cents,
+        original: e.original,
         involved: imp !== null,
         impactCents: imp,
         balanceAfterCents: balance
@@ -182,6 +187,7 @@ export function viewerLedger(data: GroupData, viewerId: string): LedgerRow[] {
       payeeId: p.payee_id,
       note: p.note,
       totalCents: p.amount_cents,
+      original: null,
       involved: imp !== null,
       impactCents: imp,
       balanceAfterCents: balance

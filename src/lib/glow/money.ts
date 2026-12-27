@@ -3,6 +3,8 @@
 // Money is integer cents everywhere; this is the one place it becomes text.
 // Pure, so it is unit tested without rendering anything.
 
+import { currencyDecimals } from "../currencies.ts";
+
 /** U+2212 MINUS SIGN. A hyphen-minus ("-") is the wrong glyph for amounts: it is
  *  narrower than "+" and doesn't line up in a column of tabular numerals. */
 export const MINUS = "−";
@@ -12,7 +14,7 @@ export type MoneyFormatOptions = {
   currency?: string;
   /** Put "+" before positive amounts. Negative amounts always get the minus sign. */
   signed?: boolean;
-  /** No currency symbol, two decimals, always signed: "+28.79" (hero chips). */
+  /** No currency symbol, always signed: "+28.79" (hero chips). */
   compact?: boolean;
 };
 
@@ -26,22 +28,17 @@ function formatter(currency: string, compact: boolean): Intl.NumberFormat {
   let f = formatters.get(key);
   if (!f) {
     // en-US prints CAD as "CA$1,175.90", which keeps currencies unambiguous when
-    // they are mixed. en-CA would print "$1,175.90".
-    f = compact
-      ? new Intl.NumberFormat("en-US", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
-        })
-      : new Intl.NumberFormat("en-US", { style: "currency", currency });
+    // they are mixed. en-CA would print "$1,175.90". The digits are always given,
+    // because Intl's own idea of them varies between versions (see currencies.ts).
+    const digits = currencyDecimals(currency);
+    f = new Intl.NumberFormat("en-US", {
+      ...(compact ? {} : { style: "currency", currency }),
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    });
     formatters.set(key, f);
   }
   return f;
-}
-
-/** How many minor units make one major unit: 100 for CAD, 1 for JPY. */
-function minorUnitScale(currency: string): number {
-  const digits = formatter(currency, false).resolvedOptions().maximumFractionDigits ?? 2;
-  return 10 ** digits;
 }
 
 /**
@@ -63,7 +60,7 @@ export function formatMoney(cents: number, options: MoneyFormatOptions = {}): st
   }
   const { currency = "CAD", signed = false, compact = false } = options;
 
-  const body = formatter(currency, compact).format(Math.abs(cents) / minorUnitScale(currency));
+  const body = formatter(currency, compact).format(Math.abs(cents) / 10 ** currencyDecimals(currency));
   if (cents < 0) return MINUS + body;
   if (cents > 0 && (signed || compact)) return "+" + body;
   return body;
@@ -73,4 +70,9 @@ export function formatMoney(cents: number, options: MoneyFormatOptions = {}): st
 export function moneyTone(cents: number, tone: MoneyTone): "positive" | "negative" | "neutral" {
   if (tone !== "auto") return tone;
   return cents > 0 ? "positive" : cents < 0 ? "negative" : "neutral";
+}
+
+/** "an extra cent" for the currencies that call it that, "an extra ¥1" for the rest. */
+export function smallestUnit(currency: string): string {
+  return ["CAD", "USD", "EUR", "AUD", "NZD"].includes(currency) ? "cent" : formatMoney(1, { currency });
 }

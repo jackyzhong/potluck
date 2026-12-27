@@ -5,13 +5,15 @@ import {
   NO_FILTER,
   amountQuery,
   filterLedger,
+  homeGroupData,
   isFiltering,
   matchesQuery,
   participantsByRow,
   resetForViewerChange,
   viewerLedger,
   type FilterContext,
-  type LedgerFilter
+  type LedgerFilter,
+  type Payment
 } from "./index.ts";
 import { loadFixture, toGroupData } from "./fixture-adapter.ts";
 
@@ -95,4 +97,41 @@ test("a viewer change clears everything except Involving me", () => {
   const f: LedgerFilter = { kind: "involving", personId: "u-lena", query: "x" };
   assert.deepEqual(resetForViewerChange(f), { kind: "involving", personId: null, query: "" });
   assert.deepEqual(resetForViewerChange({ kind: "payments", personId: "u-lena", query: "x" }), NO_FILTER);
+});
+
+test("a foreign expense is found by what was paid and by what it came to", () => {
+  const group = homeGroupData<Payment>({
+    homeCurrency: "CAD",
+    memberOrder: ["u-sam", "u-priya"],
+    expenses: [
+      {
+        id: "e-ramen",
+        ledger_id: "L",
+        payer_id: "u-sam",
+        description: "Noodles",
+        amount_cents: 5000,
+        original_currency: "JPY",
+        base_amount_cents: 4431,
+        exchange_rate: 0.0088629,
+        rate_source: "published",
+        rate_date: "2026-09-18",
+        created_at: "2026-09-18T12:00:00.000Z"
+      }
+    ],
+    splits: [{ expense_id: "e-ramen", user_id: "u-priya", amount_cents: 5000 }],
+    payments: []
+  });
+  const foreign = viewerLedger(group, "u-sam");
+  const found = (query: string) =>
+    filterLedger(foreign, { ...NO_FILTER, query }, { names, participants: participantsByRow(group), currency: "CAD" })
+      .length === 1;
+  for (const q of ["5000", "¥5,000", "JPY 5000", "jpy", "44.31", "CA$44", "noodles"]) assert.ok(found(q), q);
+  for (const q of ["50.00", "31", "usd"]) assert.ok(!found(q), q);
+});
+
+test("amountQuery reads symbols and codes of every currency", () => {
+  assert.equal(amountQuery("₩5,000"), "5000");
+  assert.equal(amountQuery("THB 100"), "100");
+  assert.equal(amountQuery("thb100.5"), "100.5");
+  assert.equal(amountQuery("abc 100"), null);
 });

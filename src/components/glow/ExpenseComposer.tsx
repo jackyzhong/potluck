@@ -14,6 +14,10 @@
 // Saving goes through `saveExpense` with the split mode, and `weight` for
 // Percent and Shares. Edit reopens the stored mode with its stored numbers
 // (D13); a row from before modes were stored opens in Exact.
+//
+// The amount and the split are in the currency the expense was paid in. When
+// that isn't the group's home currency, `ConversionField` shows what the total
+// counts as, and the viewer's line is worked out from that converted total.
 
 import {
   useEffect,
@@ -25,13 +29,15 @@ import {
 } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { deleteExpense, restoreExpense, saveExpense } from "@/src/app/ledger/[id]/actions";
-import { CURRENCIES, CURRENCY_LIST } from "@/src/lib/currencies";
+import { currencyDecimals } from "@/src/lib/currencies";
 import {
   blankExactIds,
   blankRowFill,
   blankRowsLabel,
   checkSplit,
   composerImpact,
+  conversionKind,
+  convertCents,
   createdAtFor,
   dayString,
   emptyForm,
@@ -39,18 +45,23 @@ import {
   formatMoney,
   formCents,
   formToSplits,
+  homeShares,
   inferSplitMode,
   joinNames,
+  keptBaseCents,
   filterAmountInput,
   parseAmountCents,
+  refitExact,
   reopenSplit,
   restrictForm,
   rowsShowSave,
   seedForMode,
+  smallestUnit,
   splitTotals,
-  type Expense,
+  storedConversion,
+  undoSnapshot,
+  type ConversionChoice,
   type SaveSnapshot,
-  type Split,
   type SplitCheckInput,
   type SplitForm,
   type SplitMode
@@ -59,6 +70,8 @@ import { pickableMembers } from "@/src/lib/members";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { ConfirmStrip } from "./ConfirmStrip";
+import { ConversionField } from "./ConversionField";
+import { CurrencyPicker } from "./CurrencyPicker";
 import { CheckIcon } from "./icons";
 import { Money } from "./Money";
 import { DatePill, PILL_OPTION_CLASS, PillPopover } from "./PillPopover";
@@ -70,6 +83,7 @@ import { ExactBody, PercentBody, SharesBody, type SplitRow } from "./SplitBodies
 import { useToast } from "./ToastProvider";
 import { usePanelNav } from "./usePanel";
 import { useIsPhone } from "./useIsPhone";
+import { useRateQuote } from "./useRateQuote";
 import { useGlowData, useViewer } from "./ViewerProvider";
 
 const DESCRIPTION_MAX = 50;
@@ -85,10 +99,6 @@ const MODES = [
 
 // ---------- the composer ----------
 
-// Rows saved after T04 carry these; older rows have them null.
-type ExpenseRow = Expense & { split_mode?: string | null; created_by?: string | null };
-type SplitRowData = Split & { weight?: number | string | null };
-
 const WAIT_FOR_ROWS_MS = 5000;
 
 /**
@@ -103,17 +113,25 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   const isPhone = useIsPhone();
   const toast = useToast();
   const { pending } = usePanelSession();
-  const { data, currency: baseCurrency, slots } = useGlowData();
+  const { data, stored, currency: homeCurrency, slots } = useGlowData();
   const { viewerId, pickable, members } = useViewer();
   const editing = editId !== undefined;
 
   // Edit works from a snapshot of the stored rows, taken once: the form must not
-  // change under the person's hands when a refresh brings new data.
+  // change under the person's hands when a refresh brings new data. `counted` is
+  // the same expense in the home currency, for how the edit moves a balance.
   const [original] = useState(() => {
     if (!editId) return null;
-    const expense = data.expenses.find((e) => e.id === editId) as ExpenseRow | undefined;
-    if (!expense) return null;
-    return { expense, splits: data.splits.filter((s) => s.expense_id === editId) as SplitRowData[] };
+    const expense = stored.expenses.find((e) => e.id === editId);
+    const counted = data.expenses.find((e) => e.id === editId);
+    if (!expense || !counted) return null;
+    return {
+      expense,
+      splits: stored.splits.filter((s) => s.expense_id === editId),
+      day: dayString(new Date(expense.created_at)),
+      conversion: storedConversion(expense),
+      counted: { totalCents: counted.amount_cents, splits: data.splits.filter((s) => s.expense_id === editId) }
+    };
   });
 
   // A Duplicate (T12) leaves a prefill for exactly one opening. Read it for the
@@ -125,8 +143,10 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   }, []);
 
   const [description, setDescription] = useState(original?.expense.description ?? prefill?.description ?? "");
-  const [currency, setCurrency] = useState(original?.expense.original_currency || baseCurrency);
-  const decimals = (CURRENCIES[currency] ?? CURRENCIES[baseCurrency] ?? CURRENCIES.CAD).decimals;
+  const [currency, setCurrency] = useState(
+    original?.expense.original_currency ?? prefill?.currency ?? homeCurrency
+  );
+  const decimals = currencyDecimals(currency);
   const [amountText, setAmountText] = useState(() => {
     const cents = original?.expense.amount_cents ?? prefill?.amountCents;
     return cents === undefined ? "" : (cents / 10 ** decimals).toFixed(decimals);
@@ -137,9 +157,11 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     original?.expense.payer_id ?? prefill?.payerId ?? null
   );
   const payerId = chosenPayer ?? viewerId;
-  const [date, setDate] = useState(() =>
-    dayString(original ? new Date(original.expense.created_at) : new Date())
-  );
+  const [date, setDate] = useState(() => original?.day ?? dayString(new Date()));
+  // The home-currency total, once someone types it over the published rate.
+  const [typedBase, setTypedBase] = useState<string | null>(null);
+  // Editing: drop the rate this expense was saved with and look one up.
+  const [wantsPublished, setWantsPublished] = useState(false);
 
   // Who gets a row: everyone in the group, plus anyone archived who is already
   // on the expense being edited (so saving doesn't silently drop them).
@@ -206,7 +228,16 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
 
   // Unsaved input: add asks once something is typed; edit asks once anything
   // differs from what was opened.
-  const signature = JSON.stringify([description, amountText, currency, chosenPayer, date, form]);
+  const signature = JSON.stringify([
+    description,
+    amountText,
+    currency,
+    chosenPayer,
+    date,
+    form,
+    typedBase,
+    wantsPublished
+  ]);
   const [openedSignature] = useState(signature);
   const dirty = editing ? signature !== openedSignature : description.trim() !== "" || amountText.trim() !== "";
   usePanelDirty(dirty && !deleted && !saved);
@@ -242,6 +273,72 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   );
   const format = (c: number) => formatMoney(c, { currency });
 
+  // ----- what a foreign expense counts as -----
+  const conversion = conversionKind({
+    currency,
+    homeCurrency,
+    day: date,
+    typed: typedBase,
+    wantsPublished,
+    stored: original && {
+      currency: original.expense.original_currency,
+      day: original.day,
+      conversion: original.conversion
+    }
+  });
+  const { quote, retry } = useRateQuote({
+    from: currency,
+    to: homeCurrency,
+    day: date,
+    // A typed total is checked against the published rate, so it wants one too.
+    wanted: conversion === "published" || conversion === "typed"
+  });
+  const baseCents = ((): number | null => {
+    if (total === null) return null;
+    switch (conversion) {
+      case "none":
+        return total;
+      case "typed":
+        return parseAmountCents(typedBase ?? "", currencyDecimals(homeCurrency));
+      case "keep":
+        return original
+          ? keptBaseCents(original.conversion, original.expense.amount_cents, total, currency, homeCurrency)
+          : null;
+      case "published":
+        return quote.status === "ready" ? convertCents(total, quote.rate, currency, homeCurrency) : null;
+    }
+  })();
+  const conversionBlocked: string | null =
+    conversion === "none" || total === null
+      ? null
+      : conversion === "published" && quote.status === "loading"
+        ? "Getting the rate…"
+        : baseCents === null || (conversion === "typed" && baseCents === 0)
+          ? `Enter the total in ${homeCurrency}`
+          : baseCents === 0
+            ? `Less than ${formatMoney(1, { currency: homeCurrency })}`
+            : null;
+  // Everyone's part of the converted total, as it will count in the balances.
+  const homeCents = useMemo(
+    () => (baseCents === null ? {} : homeShares(baseCents, cents, memberOrder)),
+    [baseCents, cents, memberOrder]
+  );
+
+  function changeCurrency(code: string) {
+    if (code === currency) return;
+    const digits = currencyDecimals(code);
+    setCurrency(code);
+    // A converted total belongs to the currency it was typed for.
+    setTypedBase(null);
+    setWantsPublished(false);
+    if (digits < decimals) {
+      setAmountText((text) => filterAmountInput(text, digits));
+      setForm((cur) => refitExact(cur, digits));
+    }
+  }
+  // The home currency, then the ones this group already uses, newest first.
+  const firstCurrencies = [homeCurrency, ...stored.expenses.map((e) => e.original_currency)];
+
   const splitInput: SplitCheckInput =
     mode === "equal"
       ? { mode, includedCount: form.included.length }
@@ -252,8 +349,8 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
           : { mode, totalShares: totals.shareTotal };
   const check = checkSplit({ amountCents: total, split: splitInput, format });
   const impact =
-    check.strip?.detail?.kind === "impact" && total !== null && viewerId && payerId
-      ? composerImpact({ viewerId, payerId, amountCents: total, shares: cents })
+    check.strip?.detail?.kind === "impact" && baseCents !== null && viewerId && payerId
+      ? composerImpact({ viewerId, payerId, amountCents: baseCents, shares: homeCents })
       : null;
 
   const nameOf = (id: string, lower = false) => {
@@ -280,7 +377,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     ? check.blockedLabel
     : !payerId
       ? "Choose who paid"
-      : check.blockedLabel;
+      : (check.blockedLabel ?? conversionBlocked);
   const blocked = blockedReason !== null;
   const cleanEdit = editing && !dirty;
   const submitDisabled = blocked || saving || confirming || cleanEdit;
@@ -336,10 +433,10 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   }
 
   async function save(addAnother: boolean) {
-    if (submitDisabled || total === null || !payerId) return;
+    if (submitDisabled || total === null || baseCents === null || !payerId) return;
     // An edit that keeps its day keeps its exact time too, so the row doesn't
     // jump in the ledger. A new day is written per D7.
-    const unchangedDay = original && date === dayString(new Date(original.expense.created_at));
+    const unchangedDay = original && date === original.day;
     const createdAt = unchangedDay ? original.expense.created_at : createdAtFor(date, new Date());
     if (!createdAt) {
       setError("Pick a valid date.");
@@ -347,6 +444,14 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     }
     const splits = formToSplits(total, form, decimals, memberOrder);
     const trimmed = description.trim() === "" ? null : description;
+    const choice: ConversionChoice | null =
+      conversion === "none"
+        ? null
+        : conversion === "typed"
+          ? { kind: "manual", baseCents }
+          : conversion === "keep"
+            ? { kind: "keep" }
+            : { kind: "published", day: date };
     setSaving(true);
     setError(null);
     try {
@@ -355,6 +460,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         description: trimmed,
         amountCents: total,
         currency,
+        conversion: choice,
         createdAt,
         splitMode: mode,
         // "Added by" names whoever first added it; the database ignores this on edit.
@@ -373,6 +479,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         // shares still mean something.
         setDescription("");
         setAmountText("");
+        setTypedBase(null);
         setForm((cur) => ({ ...cur, exact: {} }));
         setTouched((t) => ({ ...t, exact: false }));
         setSaving(false);
@@ -386,6 +493,8 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
           id: result.data.id,
           snapshot: {
             amountCents: total,
+            currency,
+            baseCents: result.data.baseCents,
             payerId,
             description: trimmed,
             splitMode: mode,
@@ -404,12 +513,12 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     if (!saved) return;
     const arrived = editing
       ? rowsShowSave(
-          data.expenses.find((e) => e.id === saved.id),
-          data.splits.filter((s) => s.expense_id === saved.id) as SplitRowData[],
+          stored.expenses.find((e) => e.id === saved.id),
+          stored.splits.filter((s) => s.expense_id === saved.id),
           saved.snapshot,
           (iso) => dayString(new Date(iso))
         )
-      : data.expenses.some((e) => e.id === saved.id);
+      : stored.expenses.some((e) => e.id === saved.id);
     if (arrived) {
       nav.dispatch({ type: "saved", id: saved.id });
       return;
@@ -418,33 +527,13 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     // dropped). Move on rather than leave the form spinning.
     const timer = setTimeout(() => nav.dispatch({ type: "saved", id: saved.id }), WAIT_FOR_ROWS_MS);
     return () => clearTimeout(timer);
-  }, [saved, editing, data.expenses, data.splits, nav]);
+  }, [saved, editing, stored, nav]);
 
   async function remove() {
     if (!editId || deleting || !original) return;
     setDeleting(true);
     setError(null);
-    const snapshotMode =
-      original.expense.split_mode === "equal" ||
-      original.expense.split_mode === "exact" ||
-      original.expense.split_mode === "percent" ||
-      original.expense.split_mode === "shares"
-        ? original.expense.split_mode
-        : null;
-    const snapshot = {
-      payerId: original.expense.payer_id,
-      description: original.expense.description,
-      amountCents: original.expense.amount_cents,
-      currency: original.expense.original_currency,
-      createdAt: original.expense.created_at,
-      splitMode: snapshotMode,
-      createdBy: original.expense.created_by ?? null,
-      splits: original.splits.map((s) => ({
-        userId: s.user_id,
-        amountCents: s.amount_cents,
-        weight: s.weight === null || s.weight === undefined ? null : Number(s.weight)
-      }))
-    };
+    const snapshot = undoSnapshot(original.expense, original.splits);
     try {
       const result = await deleteExpense(ledgerId, editId);
       if (!result.ok) {
@@ -495,39 +584,39 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
 
   const originalSignedImpact = (() => {
     if (!editing || !original || !viewerId) return null;
-    const origShare = original.splits.reduce(
+    const origShare = original.counted.splits.reduce(
       (sum, s) => (s.user_id === viewerId ? sum + s.amount_cents : sum),
       0
     );
-    return (original.expense.payer_id === viewerId ? original.expense.amount_cents : 0) - origShare;
+    return (original.expense.payer_id === viewerId ? original.counted.totalCents : 0) - origShare;
   })();
 
   const stripDetail = (() => {
     if (check.strip?.detail?.kind === "text") return check.strip.detail.text;
     if (check.strip?.detail?.kind !== "impact" || !viewerId) return null;
 
-    if (editing && originalSignedImpact !== null && total !== null && payerId) {
-      const draftSignedImpact = (payerId === viewerId ? total : 0) - (cents[viewerId] ?? 0);
+    if (editing && originalSignedImpact !== null && baseCents !== null && payerId) {
+      const draftSignedImpact = (payerId === viewerId ? baseCents : 0) - (homeCents[viewerId] ?? 0);
       const delta = draftSignedImpact - originalSignedImpact;
       if (delta === 0) return "This doesn't change your balance";
       if (delta > 0) {
         return originalSignedImpact < 0 && draftSignedImpact <= 0 ? (
           <>
-            You&apos;ll owe <Money cents={delta} currency={currency} className="font-bold" /> less
+            You&apos;ll owe <Money cents={delta} currency={homeCurrency} className="font-bold" /> less
           </>
         ) : (
           <>
-            You&apos;ll be owed <Money cents={delta} currency={currency} className="font-bold" /> more
+            You&apos;ll be owed <Money cents={delta} currency={homeCurrency} className="font-bold" /> more
           </>
         );
       }
       return originalSignedImpact > 0 && draftSignedImpact >= 0 ? (
         <>
-          You&apos;ll be owed <Money cents={-delta} currency={currency} className="font-bold" /> less
+          You&apos;ll be owed <Money cents={-delta} currency={homeCurrency} className="font-bold" /> less
         </>
       ) : (
         <>
-          You&apos;ll owe <Money cents={-delta} currency={currency} className="font-bold" /> more
+          You&apos;ll owe <Money cents={-delta} currency={homeCurrency} className="font-bold" /> more
         </>
       );
     }
@@ -537,7 +626,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     return (
       <>
         You&apos;ll {impact.kind === "owed" ? "be owed" : "owe"}{" "}
-        <Money cents={Math.abs(impact.cents)} currency={currency} className="font-bold" /> more
+        <Money cents={Math.abs(impact.cents)} currency={homeCurrency} className="font-bold" /> more
       </>
     );
   })();
@@ -546,12 +635,12 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     originalSignedImpact !== null && originalSignedImpact > 0 ? (
       <>
         It&apos;ll be removed for everyone, and you&apos;ll be owed{" "}
-        <strong className="tabular-nums">{format(originalSignedImpact)}</strong> less.
+        <strong className="tabular-nums">{formatMoney(originalSignedImpact, { currency: homeCurrency })}</strong> less.
       </>
     ) : originalSignedImpact !== null && originalSignedImpact < 0 ? (
       <>
         It&apos;ll be removed for everyone, and you&apos;ll owe{" "}
-        <strong className="tabular-nums">{format(-originalSignedImpact)}</strong> less.
+        <strong className="tabular-nums">{formatMoney(-originalSignedImpact, { currency: homeCurrency })}</strong> less.
       </>
     ) : (
       "It'll be removed for everyone."
@@ -593,41 +682,45 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
               type="text"
               inputMode="decimal"
               autoComplete="off"
-              placeholder="0.00"
+              placeholder={(0).toFixed(decimals)}
               value={amountText}
-              onChange={(e) => setAmountText(filterAmountInput(e.target.value))}
+              onChange={(e) => setAmountText(filterAmountInput(e.target.value, decimals))}
               className="box-border h-14 w-full min-w-0 rounded-input border-0 bg-transparent p-0 text-[length:var(--text-amount-input)] font-extrabold tracking-[-0.03em] text-on-glow tabular-nums placeholder:text-on-glow/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow"
             />
           </label>
-          <PillPopover
-            ariaLabel={`Currency: ${CURRENCIES[currency]?.name ?? currency}`}
-            menuLabel="Currency"
-            menuRole="listbox"
+          <CurrencyPicker
+            label="Currency"
+            value={currency}
+            onChange={changeCurrency}
+            first={firstCurrencies}
             align="right"
             triggerClassName="h-11 gap-1.5 rounded-pill bg-on-glow-input px-3.5 text-on-glow"
-            trigger={currency}
-          >
-            {(close) =>
-              CURRENCY_LIST.map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  role="option"
-                  data-nav
-                  aria-selected={c.code === currency}
-                  onClick={() => {
-                    setCurrency(c.code);
-                    close();
-                  }}
-                  className={PILL_OPTION_CLASS}
-                >
-                  <span className="font-bold">{c.code}</span>
-                  <span className="text-text-muted">{c.name}</span>
-                </button>
-              ))
-            }
-          </PillPopover>
+          />
         </div>
+        {conversion === "none" ? null : (
+          <ConversionField
+            kind={conversion}
+            currency={currency}
+            homeCurrency={homeCurrency}
+            totalCents={total}
+            baseCents={baseCents}
+            typed={typedBase}
+            stored={original?.conversion ?? null}
+            quote={quote}
+            day={date}
+            today={dayString(new Date())}
+            onType={setTypedBase}
+            onUsePublished={() => {
+              setTypedBase(null);
+              setWantsPublished(true);
+            }}
+            onRetry={() => {
+              // Back to the published rate, unless they have typed a total already.
+              if (typedBase?.trim() === "") setTypedBase(null);
+              retry();
+            }}
+          />
+        )}
       </div>
 
       {/* Paid by [member] on [date] */}
@@ -744,8 +837,8 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
                 <Money cents={total} currency={currency} /> doesn&apos;t divide evenly by {form.included.length},
                 so{" "}
                 {extraCentIds.length === 1
-                  ? `${nameOf(extraCentIds[0], true)} ${extraCentIds[0] === viewerId ? "take" : "takes"} an extra cent.`
-                  : `${joinNames(extraCentIds.map((id) => nameOf(id, true)))} each take an extra cent.`}
+                  ? `${nameOf(extraCentIds[0], true)} ${extraCentIds[0] === viewerId ? "take" : "takes"} an extra ${smallestUnit(currency)}.`
+                  : `${joinNames(extraCentIds.map((id) => nameOf(id, true)))} each take an extra ${smallestUnit(currency)}.`}
               </p>
             ) : null}
           </>

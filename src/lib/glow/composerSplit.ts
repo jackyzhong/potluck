@@ -40,7 +40,8 @@ export type StoredSplit = { userId: string; amountCents: number; weight: number 
  * What an amount input keeps from what was typed or pasted: digits and one
  * decimal point, with no more decimals than the currency has. "CA$ 1,045.505"
  * becomes "1045.50". The rest is dropped as it is typed, so the field can never
- * hold something that isn't an amount.
+ * hold something that isn't an amount. With no decimals (yen) everything from
+ * the point on goes: "12.50" is 12, never 1250.
  */
 export function sanitizeDecimalInput(text: string, decimals: number): string {
   let out = "";
@@ -53,7 +54,8 @@ export function sanitizeDecimalInput(text: string, decimals: number): string {
         fraction++;
       }
       out += ch;
-    } else if (ch === "." && !seenDot && decimals > 0) {
+    } else if (ch === "." && !seenDot) {
+      if (decimals === 0) break;
       seenDot = true;
       out += ch;
     }
@@ -331,6 +333,17 @@ export function blankRowsLabel(remainingFormatted: string, blankCount: number): 
     : `Split ${remainingFormatted} across the ${blankCount} blank rows`;
 }
 
+/**
+ * The exact amounts re-read for a currency with this many decimals. Switching
+ * from dollars to yen turns "12.50" into "12", since half a yen can't be typed.
+ */
+export function refitExact(form: SplitForm, decimals: number): SplitForm {
+  return {
+    ...form,
+    exact: Object.fromEntries(Object.entries(form.exact).map(([id, text]) => [id, sanitizeDecimalInput(text, decimals)]))
+  };
+}
+
 /** The form with only these members' numbers kept (others are not in the group any more). */
 export function restrictForm(form: SplitForm, ids: string[]): SplitForm {
   const keep = new Set(ids);
@@ -349,6 +362,9 @@ export function restrictForm(form: SplitForm, ids: string[]): SplitForm {
 /** What a save wrote, to tell when the refreshed rows show it. */
 export type SaveSnapshot = {
   amountCents: number;
+  currency: string;
+  /** The home-currency total the server stored, or null when it stored none. */
+  baseCents: number | null;
   payerId: string;
   description: string | null;
   splitMode: SplitMode;
@@ -359,6 +375,8 @@ export type SaveSnapshot = {
 
 type ShownExpense = {
   amount_cents: number;
+  original_currency: string;
+  base_amount_cents?: number | null;
   payer_id: string;
   description: string | null;
   split_mode?: string | null;
@@ -380,6 +398,9 @@ export function rowsShowSave(
 ): boolean {
   if (!expense) return false;
   if (expense.amount_cents !== saved.amountCents || expense.payer_id !== saved.payerId) return false;
+  // An edit can change the currency or the rate and nothing else.
+  if (expense.original_currency !== saved.currency) return false;
+  if ((expense.base_amount_cents ?? null) !== saved.baseCents) return false;
   if ((expense.split_mode ?? null) !== saved.splitMode) return false;
   if ((expense.description ?? "").trim() !== (saved.description ?? "").trim()) return false;
   if (dayOf(expense.created_at) !== saved.day) return false;

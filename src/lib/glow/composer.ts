@@ -12,7 +12,7 @@
  */
 export function parseAmountCents(text: string, decimals = 2): number | null {
   // Currency symbols and letters ("CA$"), spaces and thousands commas go away.
-  const cleaned = text.replace(/[\s,$€£¥A-Za-z]/g, "");
+  const cleaned = text.replace(/[\s,\p{Sc}A-Za-z]/gu, "");
   if (cleaned === "" || /[^0-9.]/.test(cleaned)) return null;
   const parts = cleaned.split(".");
   if (parts.length > 2) return null;
@@ -24,10 +24,15 @@ export function parseAmountCents(text: string, decimals = 2): number | null {
   return Number.isSafeInteger(cents) ? cents : null;
 }
 
-/** What an amount field lets through: digits, one decimal point, commas. */
-export function filterAmountInput(text: string): string {
+/**
+ * What an amount field lets through: digits, one decimal point, commas. A
+ * currency with no decimals (yen) loses the point and everything after it, so
+ * pasting "1,045.50" gives 1,045 and never 104550.
+ */
+export function filterAmountInput(text: string, decimals = 2): string {
   const kept = text.replace(/[^0-9.,]/g, "");
   const dot = kept.indexOf(".");
+  if (dot !== -1 && decimals === 0) return kept.slice(0, dot);
   return dot === -1 ? kept : kept.slice(0, dot + 1) + kept.slice(dot + 1).replace(/\./g, "");
 }
 
