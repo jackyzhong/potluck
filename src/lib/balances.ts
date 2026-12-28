@@ -22,6 +22,8 @@ export type Payment = {
   original_currency: string;
   note: string | null;
   created_at: string;
+  /** Goes up on every edit, so a save can tell whether someone else got there first. */
+  version?: number;
   /** The member who recorded the payment (D29). Null on historical rows. */
   created_by?: string | null;
 };

@@ -15,6 +15,8 @@ export type LedgerRow = {
   emoji: string | null;
   base_currency: string | null;
   simplify_debts: boolean;
+  /** Goes up on every change to the group. */
+  revision: number;
 };
 
 /** A group and everything in it, all read at the same moment. */

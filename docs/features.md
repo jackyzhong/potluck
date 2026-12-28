@@ -306,3 +306,35 @@ it can be read out, retyped and recognised.
 
 The words are made by the database (`new_ledger_slug()`), and
 `src/lib/groupLink.ts` reads what people type.
+
+## 8. Feature: Live updates
+
+When someone changes a group, everyone else looking at it sees the change about
+a second later, without reloading.
+
+How a change reaches another page:
+
+1. A server action saves it. Triggers in the database raise the group's
+   `revision` number.
+2. After replying, the server sends an empty "changed" message over Supabase
+   Realtime (`src/lib/server/live.ts`).
+3. Every open page (`LiveUpdates.tsx`) asks `GET /api/revision` for the number,
+   and reloads its data only when it is higher than the one on screen.
+
+* **The message carries nothing.** Browsers still can't read the database, and a
+  faked message only causes one small check. The channel is named with a keyed
+  hash, because the group's id is what lets someone edit it.
+* **Why check before reloading:** when a reload fails (no signal, database down),
+  Next replaces the page, and a half-typed expense goes with it. The check fails
+  harmlessly instead.
+* **Without messages:** pages also look when you come back to the tab or back
+  online, and once a minute while messages aren't getting through.
+* **Hidden tabs** disconnect after 30 seconds, because the free plan allows 200
+  connections at once.
+
+**Two people editing the same thing.** Each expense and payment has a `version`
+that goes up with every edit, and a save says which version it started from. If
+someone else got there first, the save is refused with an explanation, and
+pressing Save again replaces their version. What you are typing is never
+replaced by an update. If the thing you are editing is deleted, the form stays
+and asks whether to discard it.

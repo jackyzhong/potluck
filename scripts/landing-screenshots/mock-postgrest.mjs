@@ -18,7 +18,7 @@ const L = uuidFor(fx.ledger.id);
 const order = fx.users.map((u) => u.id);
 const t = {
   ledgers: [{ id: L, slug: "cabin-lake-campfire-maple", title: fx.ledger.title, emoji: fx.ledger.emoji, base_currency: fx.ledger.base_currency,
-    simplify_debts: fx.ledger.simplify_debts, created_at: "2026-10-01T10:00:00Z" }],
+    simplify_debts: fx.ledger.simplify_debts, revision: 1, created_at: "2026-10-01T10:00:00Z" }],
   users: fx.users.map((u) => ({ id: uuidFor(u.id), ledger_id: L, name: u.name, is_placeholder: true, archived_at: null, created_at: u.created_at })),
   expenses: [], splits: [],
   payments: fx.payments.map((p) => ({ id: uuidFor(p.id), ledger_id: L, payer_id: uuidFor(p.payer_id), payee_id: uuidFor(p.payee_id),

@@ -31,7 +31,8 @@ The "Global Registry" for all Potluck groups. Every row represents a unique even
 | `title` | TEXT | NOT NULL | Display name (e.g., "Japan 2026"). |
 | `base_currency` | TEXT | NOT NULL, Default: 'CAD' | The group's home currency: every balance and payment is in it. Set when the group is created; don't change it afterwards (KNOWN-ISSUES 4.3). |
 | `emoji` | TEXT | Optional | Emoji chosen by the organizer to represent the group. |
-| `simplify_debts` | BOOLEAN | NOT NULL, Default: true | Whether the Balances tab collapses debts into the fewest possible transfers. It belongs to the ledger rather than to a viewer, so toggling it changes the view for everyone in the group; other viewers pick the change up on their next load. |
+| `simplify_debts` | BOOLEAN | NOT NULL, Default: true | Whether the Balances tab collapses debts into the fewest possible transfers. It belongs to the ledger rather than to a viewer, so toggling it changes the view for everyone in the group; other viewers see the change live. |
+| `revision` | BIGINT | NOT NULL, Default: 1 | Goes up on every change to the group, its members, expenses or payments (triggers). Open pages compare it to know when to reload. |
 | `created_at` | TIMESTAMPTZ | Default: NOW() | Timestamp for audit/sorting. |
 
 ### Table: `users`
@@ -72,6 +73,7 @@ Records the act of spending money.
 | `exchange_rate` | NUMERIC | Optional, > 0 | Home currency per one unit of `original_currency`. |
 | `rate_source` | TEXT | Optional, 'published' or 'manual' | Whether the rate was looked up, or worked out from a total somebody typed. |
 | `rate_date` | DATE | Optional | The day a published rate is from. Null for a manual one. |
+| `version` | INTEGER | NOT NULL, Default: 1 | Goes up on every edit (trigger). `save_expense_if_unchanged()` refuses an edit that started from an older one. `payments` has the same column. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, Default: NOW() | Doubles as the expense's transaction date/time. It is user-editable at entry (defaults to "now," but can be backdated) and drives the chronological ordering of the expense list — whatever date/time the user picks is where the expense appears in the list. |
 | `split_mode` | TEXT | Optional, CHECK in ('equal','exact','percent','shares') | How the split was entered, so editing reopens the same mode. Null on rows saved before the Glow redesign; those reopen as exact amounts. |
 | `created_by` | UUID | FK -> users.id, Optional | The member who added the expense ("added by" in details). Unchanged by later edits. Null on older rows. A plain FK, so `remove_member()` archives rather than deletes someone who added expenses. |
@@ -115,7 +117,7 @@ being shared out.
 | Field | Type | Attributes | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | UUID | PK, Default: gen_random_uuid() | Unique identifier for the payment. |
-| `ledger_id` | UUID | FK -> ledgers.id, ON DELETE CASCADE | Group this settlement belongs to. Held directly on the row (unlike `splits`) so Realtime can filter payments per ledger. |
+| `ledger_id` | UUID | FK -> ledgers.id, ON DELETE CASCADE | Group this settlement belongs to. Held directly on the row, unlike `splits`. |
 | `payer_id` | UUID | FK -> users.id, NOT NULL | The member who handed money over. |
 | `payee_id` | UUID | FK -> users.id, NOT NULL | The member who received it. |
 | `amount_cents` | BIGINT | NOT NULL, CHECK (> 0) | Amount settled, in cents. Home currency only for now — see KNOWN-ISSUES 1.6. |

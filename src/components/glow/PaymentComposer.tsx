@@ -42,7 +42,9 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   const uid = useId();
   const discardWrapRef = useRef<HTMLDivElement>(null);
 
-  const existing = paymentId ? data.payments.find((p) => p.id === paymentId) : undefined;
+  // Taken once, like the expense form: the payment being edited must not change,
+  // or vanish and turn this into a new payment, when a live update arrives.
+  const [existing] = useState(() => (paymentId ? data.payments.find((p) => p.id === paymentId) : undefined));
   const currencyCode = existing?.original_currency ?? baseCurrency;
   const decimals = currencyDecimals(currencyCode);
 
@@ -70,6 +72,8 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   const [note, setNote] = useState(initial.note);
   const [date, setDate] = useState(initial.date);
   const [error, setError] = useState<string | null>(null);
+  // Which version this edit replaces (see ExpenseComposer).
+  const [version, setVersion] = useState(existing?.version);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ id: string; arrived: (p: Payment) => boolean } | null>(null);
   const savedId = saved?.id ?? null;
@@ -156,9 +160,10 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
       note: note.trim(),
       createdAt,
       createdBy: existing ? undefined : (viewer?.id ?? null)
-    });
+    }, version);
     if (!result.ok) {
       setError(result.error);
+      if (result.currentVersion !== undefined) setVersion(result.currentVersion);
       setSaving(false);
       return;
     }

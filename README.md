@@ -28,9 +28,10 @@ Create `.env.local` with:
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_SECRET_KEY=<secret key>
+SUPABASE_PUBLISHABLE_KEY=<sb_publishable_… key>
 ```
 
-The secret key is in the Supabase dashboard under **Project Settings → API Keys**: either a `sb_secret_…` key or the legacy `service_role` key works. It never reaches the browser. All database access happens in server code, and the public key has no table access at all. Set the same two variables in Vercel.
+The secret key is in the Supabase dashboard under **Project Settings → API Keys**: either a `sb_secret_…` key or the legacy `service_role` key works. It never reaches the browser. All database access happens in server code, and the public key has no table access at all. The publishable key is on the same dashboard page and is only used to listen for live updates; without it, open pages check for changes once a minute instead. Set the same three variables in Vercel, each environment with its own project's keys.
 
 ```
 npm install

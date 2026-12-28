@@ -6,7 +6,7 @@
 // id is a payment, the payment panel shows; otherwise the expense content
 // (T12/T13/T14) does. The add-payment state (`pay`) has no expense twin.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { PaymentComposer } from "./PaymentComposer";
 import { PaymentDetails } from "./PaymentDetails";
 import { useGlowData } from "./ViewerProvider";
@@ -22,7 +22,12 @@ export function PaymentOr({
   children: ReactNode;
 }) {
   const { data } = useGlowData();
-  if (!data.payments.some((p) => p.id === id)) return <>{children}</>;
+  const isPayment = data.payments.some((p) => p.id === id);
+  // Someone else may delete the payment being edited. Keep its form up, so what
+  // was typed isn't swapped for an empty expense form.
+  const [editing, setEditing] = useState<string | null>(null);
+  if (isPayment && mode === "edit" && editing !== id) setEditing(id);
+  if (!isPayment && !(mode === "edit" && editing === id)) return <>{children}</>;
   return mode === "details" ? <PaymentDetails id={id} /> : <PaymentComposer key={id} paymentId={id} />;
 }
 

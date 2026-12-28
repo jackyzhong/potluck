@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { carryQuery, groupPath, linkLetters } from "@/src/lib/groupLink";
 import { slowDownMessage } from "@/src/lib/rateLimit";
+import { liveChannel } from "@/src/lib/server/live";
 import { openLedger } from "@/src/lib/server/ledgers";
 import { StatusCardPage } from "@/src/components/glow/StatusCardPage";
 import GroupFrame from "./GroupFrame";
@@ -15,6 +16,7 @@ import { ActivityToolbar } from "@/src/components/glow/ActivityToolbar";
 import { ShareOfSpendCard } from "@/src/components/glow/ShareOfSpendCard";
 import { RightPanel } from "@/src/components/glow/RightPanel";
 import { BalancesTab } from "@/src/components/glow/BalancesTab";
+import { LiveUpdates } from "@/src/components/glow/LiveUpdates";
 import { ToastProvider } from "@/src/components/glow/ToastProvider";
 
 // The link is the group's only password, so keep it out of search engines.
@@ -52,6 +54,7 @@ export default async function LedgerPage({ params, searchParams }: PageProps<"/g
     >
       {/* T07 built the frame. Each slot below is filled by a later task; until
           then it holds today's content, narrowed so it stays readable. */}
+      <LiveUpdates ledgerId={ledger.id} revision={ledger.revision} channel={liveChannel(ledger.id)} />
       <ToastProvider>
       <FilterProvider>
       <GroupFrame

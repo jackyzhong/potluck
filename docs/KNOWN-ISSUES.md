@@ -43,21 +43,14 @@ tool.
 ### 2.5 Nothing stops a flood before it reaches the app · Known
 
 Writes, new groups and `GET /api/rate` are rate limited (features.md §6). Page
-loads are not, and a refused write still costs one database call.
+loads and `GET /api/revision` are not, and a refused write still costs one
+database call.
 
 **Next step:** a rate-limit rule in Vercel's firewall, which turns traffic away
 before our code runs. The Hobby plan includes one. Suggested: 300 requests a
 minute per IP address, logging only for a few days before it blocks.
 
 ## 4. Product & UX
-
-### 4.1 Shared state only updates on reload · Known
-
-`ledgers.simplify_debts` is genuinely shared, but other members see a change
-only when they next load the page. The same applies to a newly added expense.
-Scoped as HANDOFF priority #3. Since the access-model change the
-public key has no table access, so this has to use Realtime broadcast from the
-server actions rather than database change feeds; see HANDOFF for the design.
 
 ### 4.3 A group's home currency can't be changed · Known
 
