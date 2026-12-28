@@ -9,10 +9,11 @@ What is built is in [features.md](./features.md); what is broken is in
 | # | Work | Size | Needs first |
 | :-- | :--- | :--- | :--- |
 | 1 | Rate limiting: **built**, except the firewall rule (KNOWN-ISSUES 2.5) | Small | – |
-| 2 | Word links | Small–medium | 1 (it protects against guessing) |
+| 2 | Word links: **built** | Small–medium | 1 (it protects against guessing) |
 | 3 | Live updates | Small–medium | – |
 | 4 | AI receipts: "Copy for AI" link, then an MCP server | Small, then medium | 1 |
-| 5 | Email accounts and claiming | Large | 1 |
+| – | **Buy a domain** (section 8) | Tiny | Do it before 5 at the latest |
+| 5 | Email accounts and claiming | Large | 1, and a domain |
 | 6 | Households: reset link, recurring expenses | Medium | 2, and 5 for access control |
 | 7 | iPhone app with offline | Large | A versioned API (from 4); better with 5 |
 
@@ -327,30 +328,27 @@ background, and may clear its storage.
 
 ## 7. Word links
 
-Replace `/ledger/4d310fa6-5e2a-588a-bf2e-2ecbf9bfea75` with something like
-`/g/brave-otter-maple-lantern`: easy to read out, retype and recognise. These are
-usually called word slugs or passphrases; Reddit's suggested usernames are the
-same idea.
+**Built.** See [features.md](./features.md) §7. It uses 2,048 words rather than
+the 4,000 first planned: they are easier to remember, and the limit on wrong links
+more than makes up for the smaller number.
 
-**The link is the only password a group has,** so it has to be hard to guess, not
-just nice. Reddit's style, two words and four digits, is too short. The table
-assumes 10,000 groups and one address making 300 guesses a minute:
+**For Reset link (section 5):** changing the words is not enough by itself. The
+group's UUID also opens it, through old links and in every server action, and
+anyone who has opened the group has seen it. Resetting has to stop the UUID from
+granting access too.
 
-| Format | Combinations | One address finds some group in about |
-| :--- | :--- | :--- |
-| Two words and 4 digits (2,000-word list) | 40 billion | 9 days |
-| Three words (4,000-word list) | 64 billion | 15 days |
-| **Four words (4,000-word list)** | 256 trillion | 160 years |
+## 8. A domain
 
-So: **four words**, picked by a secure random generator, from a list of short,
-common words with nothing rude, easily misheard or misspelled. Wrong guesses also
-count against a rate limit of their own.
+Potluck doesn't have one yet. Nothing needs it today, but these do:
 
-- The UUID stays as the group's internal id. The words are a new unique
-  `ledgers.slug` column, so changing them touches nothing else.
-- Every link already shared keeps working, and moves to the word link when opened.
-- Existing groups get words when the change goes out.
-- Upper case, spaces and missing hyphens are accepted when typing one in.
+- **Email sign-in** (section 4). Codes have to be sent from a domain we own.
+- **The iPhone app** (section 6). Links open the app only from a domain set up for it.
+- **Links people keep.** Moving to a domain later means the current address has to
+  go on forwarding for as long as anyone has an old link.
+
+**When:** before starting accounts at the latest. Earlier is better for the last
+point, because every link shared until then uses the old address. Then: add it in
+Vercel, make the old address forward to it, and set up email sending.
 
 ## Sources
 

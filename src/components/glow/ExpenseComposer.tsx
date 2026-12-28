@@ -27,8 +27,8 @@ import {
   useState,
   type KeyboardEvent
 } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { deleteExpense, restoreExpense, saveExpense } from "@/src/app/ledger/[id]/actions";
+import { useRouter } from "next/navigation";
+import { deleteExpense, restoreExpense, saveExpense } from "@/src/app/g/[slug]/actions";
 import { currencyDecimals } from "@/src/lib/currencies";
 import {
   blankExactIds,
@@ -107,13 +107,11 @@ const WAIT_FOR_ROWS_MS = 5000;
  */
 export function ExpenseComposer({ editId }: { editId?: string }) {
   const router = useRouter();
-  const params = useParams<{ id: string }>();
-  const ledgerId = params.id;
   const nav = usePanelNav();
   const isPhone = useIsPhone();
   const toast = useToast();
   const { pending } = usePanelSession();
-  const { data, stored, currency: homeCurrency, slots } = useGlowData();
+  const { ledgerId, data, stored, currency: homeCurrency, slots } = useGlowData();
   const { viewerId, pickable, members } = useViewer();
   const editing = editId !== undefined;
 

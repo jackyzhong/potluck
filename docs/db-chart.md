@@ -22,11 +22,12 @@ erDiagram
 The "Global Registry" for all Potluck groups. Every row represents a unique event or trip.
 
 - **Purpose:** Acts as a secure, isolated container.
-- **Key Logic:** The `id` (UUID) is the secret key in the URL. If a user has the link, they have access to this specific ledger's data.
+- **Key Logic:** The `slug` (four random words) is the secret key in the URL. If a user has the link, they have access to this specific ledger's data. The `id` is never shown but opens the group too, through links from before words and in server actions, so treat both as secret.
 
 | Field | Type | Attributes | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | UUID | PK, Default: gen_random_uuid() | Unique identifier for the group. |
+| `slug` | TEXT | NOT NULL, unique by its letters, Default: new_ledger_slug() | The words in the group's link, e.g. `otter-lantern-maple-brave`. |
 | `title` | TEXT | NOT NULL | Display name (e.g., "Japan 2026"). |
 | `base_currency` | TEXT | NOT NULL, Default: 'CAD' | The group's home currency: every balance and payment is in it. Set when the group is created; don't change it afterwards (KNOWN-ISSUES 4.3). |
 | `emoji` | TEXT | Optional | Emoji chosen by the organizer to represent the group. |
@@ -125,6 +126,17 @@ being shared out.
 
 A `payer_id <> payee_id` check constraint prevents paying yourself.
 
+### Table: `link_words`
+
+The 2,048 words that group links are made of, read only by `new_ledger_slug()`.
+There must always be exactly 2,048, numbered from 0. Changing one doesn't affect
+existing links.
+
+| Field | Type | Attributes | Description |
+| :--- | :--- | :--- | :--- |
+| `n` | SMALLINT | PK, 0 to 2047 | Position, picked by 11 random bits. |
+| `word` | TEXT | NOT NULL, UNIQUE | 3 to 8 lower-case letters. |
+
 ### Table: `rate_limits`
 
 Running counts for rate limiting. Not linked to any other table, and safe to
@@ -145,13 +157,14 @@ database crash empties it.
 
 The browser never talks to Supabase. Every read happens in the ledger page's
 server component, and every write goes through a server action in
-`src/app/ledger/[id]/actions.ts` or `src/app/create-group/actions.ts`. Both
+`src/app/g/[slug]/actions.ts` or `src/app/create-group/actions.ts`. Both
 use one client, `src/lib/server/supabase.ts`, which holds the **secret key**
 and therefore bypasses row-level security.
 
 So access control lives in those actions, not in policies:
 
-- **The ledger UUID in the URL is the credential.** Each action takes it
+- **The ledger UUID is the credential for writes.** The page gets it by opening
+  the word link. Each action takes it
   explicitly and scopes every row it touches to it (`.eq("ledger_id", …)` on
   updates and deletes; the members referenced must belong to it). Passing a
   row id from another ledger does nothing.
@@ -163,6 +176,10 @@ So access control lives in those actions, not in policies:
   table queries: those return at most 1,000 rows and don't say so, which made
   large groups' balances wrong. It lists member columns by name, so private ones
   never reach the browser. Only the secret key can execute it.
+- **A link is opened by `open_ledger()`**, which finds the group by the link's
+  letters and returns it as `load_ledgers()` does. Links that match nothing count
+  against a rate limit, and once a visitor is over it even a right one is refused,
+  so the refusal gives nothing away. Only the secret key can execute it.
 - **Members are removed by `remove_member()`**, which deletes a member with
   no activity and archives one with any (it tries the delete and falls back on
   the foreign-key violation, so there is no check-then-delete race). Only the

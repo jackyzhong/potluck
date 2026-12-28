@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deleteExpense, restoreExpense } from "@/src/app/ledger/[id]/actions";
+import { deleteExpense, restoreExpense } from "@/src/app/g/[slug]/actions";
 import { conversionNote, storedConversion } from "@/src/lib/glow/conversion";
 import { dayString } from "@/src/lib/glow/composer";
 import { detailsModel, undoSnapshot, type RowTone } from "@/src/lib/glow/details";

@@ -12,6 +12,7 @@ import { useDismiss } from "@/src/components/glow/useDismiss";
 import { CURRENCIES } from "@/src/lib/currencies";
 import type { AvatarSlot } from "@/src/lib/glow/avatar";
 import { browserStorage, recordVisitedGroup, writeStoredViewer } from "@/src/lib/glow/viewer";
+import { groupPath } from "@/src/lib/groupLink";
 import { LIMITS } from "@/src/lib/validation";
 import { createLedger } from "./actions";
 
@@ -151,7 +152,7 @@ export default function CreateGroupPage() {
       const storage = browserStorage();
       writeStoredViewer(storage, result.data.id, result.data.creatorUserId);
       recordVisitedGroup(storage, result.data.id);
-      router.push(`/ledger/${result.data.id}`);
+      router.push(groupPath(result.data.slug));
     } catch {
       setError("Something went wrong creating your group. Please try again.");
       setIsSubmitting(false);

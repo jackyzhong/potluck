@@ -10,7 +10,7 @@
 
 import { isIP } from "node:net";
 
-export type RateLimitKind = "write" | "delete" | "undo" | "createGroup" | "rate";
+export type RateLimitKind = "write" | "delete" | "undo" | "createGroup" | "rate" | "wrongLink";
 
 export type Bucket = { key: string; burst: number; refill_seconds: number };
 
@@ -30,7 +30,9 @@ export const RATE_LIMITS = {
   addressDay: { burst: 1000, refillSeconds: 86.4 },
   createGroup: { burst: 5, refillSeconds: 600 },
   /** Exchange rate previews in the composer. */
-  rate: { burst: 30, refillSeconds: 2 }
+  rate: { burst: 30, refillSeconds: 2 },
+  /** Links that match no group. Only wrong ones count; see open_ledger(). */
+  wrongLink: { burst: 20, refillSeconds: 10 }
 } as const satisfies Record<string, Limit>;
 
 const bucket = (name: keyof typeof RATE_LIMITS, ...ids: string[]): Bucket => ({
@@ -41,7 +43,7 @@ const bucket = (name: keyof typeof RATE_LIMITS, ...ids: string[]): Bucket => ({
 
 /** Every bucket a request takes a token from. `address` identifies the visitor. */
 export function bucketsFor(kind: RateLimitKind, address: string, ledgerId: string | null): Bucket[] {
-  if (kind === "rate") return [bucket("rate", address)];
+  if (kind === "rate" || kind === "wrongLink") return [bucket(kind, address)];
 
   const shared = [bucket("address", address), bucket("addressDay", address)];
   if (kind === "createGroup") return [bucket("createGroup", address), ...shared];

@@ -10,7 +10,7 @@
 
 import { useCallback, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { setSimplifyDebts } from "@/src/app/ledger/[id]/actions";
+import { setSimplifyDebts } from "@/src/app/g/[slug]/actions";
 
 export function useSimplifyDebts(ledgerId: string, saved: boolean) {
   const router = useRouter();

@@ -6,8 +6,8 @@
 // and inline ConfirmStrip for Discard (D27).
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { savePayment } from "@/src/app/ledger/[id]/actions";
+import { useRouter } from "next/navigation";
+import { savePayment } from "@/src/app/g/[slug]/actions";
 import { currencyDecimals } from "@/src/lib/currencies";
 import { pickableMembers } from "@/src/lib/members";
 import {
@@ -35,10 +35,9 @@ const NOTE_MAX = 50;
 
 export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   const router = useRouter();
-  const { id: ledgerId } = useParams<{ id: string }>();
   const nav = usePanelNav();
   const { pending } = usePanelSession();
-  const { data, currency: baseCurrency, slots } = useGlowData();
+  const { ledgerId, data, currency: baseCurrency, slots } = useGlowData();
   const { viewer, members } = useViewer();
   const uid = useId();
   const discardWrapRef = useRef<HTMLDivElement>(null);

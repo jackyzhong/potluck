@@ -269,6 +269,7 @@ against.
 | All writes | IP address | 1,000 | 1,000 a day |
 | Create a group | IP address | 5 | 1 per 10 min |
 | Exchange rate preview | IP address | 30 | 1 per 2 s |
+| Open a link that matches no group | IP address | 20 | 1 per 10 s |
 
 * **When it triggers,** the form says "That's a lot at once. Try again in 8
   seconds." and keeps what was typed.
@@ -282,3 +283,26 @@ against.
 
 The limits are in `src/lib/rateLimit.ts`. The counting is the database function
 `take_tokens()`, called through `src/lib/server/rate-limit.ts`.
+
+---
+
+## 7. Feature: Word links
+
+A group's address is four random words, like `/g/otter-lantern-maple-brave`, so
+it can be read out, retyped and recognised.
+
+* **Typing one in:** case doesn't matter, and spaces, underscores or nothing at all work in
+  place of the hyphens. The page then moves to the usual form of the address.
+* **Old links** (`/ledger/<UUID>`) keep working and forward to the words, with
+  whatever they had open.
+* **Security:** the link is the group's only password. Four words from a list of
+  2,048 make 2^44 (about 18 trillion) links, chosen with secure randomness. A visitor
+  gets 20 wrong links, then one more every 10 seconds, so with 10,000 groups in
+  existence one address would need centuries to hit any of them. Group pages ask
+  search engines not to list them.
+* **The words** are common ones, mostly from the BIP-39 list, which was made for
+  writing down. Unpleasant words, filler and US-only spellings were taken out;
+  food, plants and animals were added.
+
+The words are made by the database (`new_ledger_slug()`), and
+`src/lib/groupLink.ts` reads what people type.

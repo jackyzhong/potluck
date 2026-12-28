@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { addMember, removeMember, renameMember, restoreMember } from "@/src/app/ledger/[id]/actions";
+import { addMember, removeMember, renameMember, restoreMember } from "@/src/app/g/[slug]/actions";
 import { LIMITS } from "@/src/lib/validation";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";

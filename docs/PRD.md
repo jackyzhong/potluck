@@ -33,7 +33,7 @@ Existing market solutions have become "bloated," creating significant barriers t
 ## 5. Functional Requirements (MVP)
 
 ### 5.1 Account-less Architecture
-* Groups are identified by a unique, obfuscated UUID in the URL.
+* Groups are identified by four random words in the URL (features.md §7). Links from before that used a UUID, and still work.
 * User identity is persisted via Browser Local Storage (no login required for immediate use).
 * *Optional:* Phone-number-based 2FA for "claiming" a profile long-term. **Deprioritized — not in MVP.** Members are plain names added by anyone with the link; there is no join or claim flow, and no identity binding. The schema carries the columns for it (`users.phone_number`, `auth_user_id`, `is_placeholder`, `device_token`) ahead of any code. See `features.md` §1.
 
