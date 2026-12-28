@@ -1,5 +1,7 @@
 "use server";
 
+import { slowDownMessage } from "@/src/lib/rateLimit";
+import { secondsToWait } from "@/src/lib/server/rate-limit";
 import { db } from "@/src/lib/server/supabase";
 import { parseLedgerInput, type ActionResult } from "@/src/lib/validation";
 
@@ -7,6 +9,8 @@ import { parseLedgerInput, type ActionResult } from "@/src/lib/validation";
 export async function createLedger(input: unknown): Promise<ActionResult<{ id: string; creatorUserId: string }>> {
   const parsed = parseLedgerInput(input);
   if (!parsed.ok) return parsed;
+  const wait = await secondsToWait("createGroup");
+  if (wait > 0) return { ok: false, error: slowDownMessage(wait) };
 
   const { data, error } = await db.rpc("create_ledger", {
     p_title: parsed.value.title,

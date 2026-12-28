@@ -18,7 +18,7 @@ import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { ConfirmStrip } from "./ConfirmStrip";
 import { Money } from "./Money";
-import { registerUndoDelete } from "./panelStore";
+import { registerUndoDelete, runUndo } from "./panelStore";
 import { useToast } from "./ToastProvider";
 import { useGlowData, useViewer } from "./ViewerProvider";
 import { usePanelNav } from "./usePanel";
@@ -107,11 +107,9 @@ export function ExpenseDetails({ id }: { id: string }) {
           setError(result.error);
           return;
         }
-        registerUndoDelete(expense.id, async () => {
-          const res = await restoreExpense(expense.ledger_id, expense.id, snapshot);
-          if (res.ok) router.refresh();
-          else toast.show(res.error, { variant: "error" });
-        });
+        registerUndoDelete(expense.id, () =>
+          runUndo(toast, () => restoreExpense(expense.ledger_id, expense.id, snapshot), () => router.refresh())
+        );
         // The panel empties once the refreshed rows arrive (the effect above).
         // Rewriting the URL while the refresh is in flight made Next drop it,
         // which left the deleted row on screen.

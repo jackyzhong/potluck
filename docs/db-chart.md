@@ -125,6 +125,22 @@ being shared out.
 
 A `payer_id <> payee_id` check constraint prevents paying yourself.
 
+### Table: `rate_limits`
+
+Running counts for rate limiting. Not linked to any other table, and safe to
+empty at any time.
+
+| Field | Type | Attributes | Description |
+| :--- | :--- | :--- | :--- |
+| `key` | TEXT | PK | What is being counted, for example `write:<hashed address>:<ledger id>`. |
+| `tokens` | DOUBLE PRECISION | NOT NULL | Writes left as of `updated_at`. |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | When a write was last counted. |
+
+Only `take_tokens()` touches it. It takes one token from every bucket it is given
+or none at all, returns the seconds to wait (0 to go ahead), and clears out old
+rows as it goes. Only the secret key can execute it. The table is unlogged, so a
+database crash empties it.
+
 ## Access model
 
 The browser never talks to Supabase. Every read happens in the ledger page's
@@ -166,7 +182,7 @@ So access control lives in those actions, not in policies:
 
 ### Row Level Security
 
-RLS is enabled on all five tables with **no policies**, and the public roles
+RLS is enabled on every table with **no policies**, and the public roles
 (`anon`, `authenticated`) have no grants, so the public key can read or write
 nothing. Supabase's default grants for future tables are revoked too, so a new
 table starts private.

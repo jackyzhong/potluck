@@ -246,3 +246,38 @@ the preview on screen is never what gets stored.
 The arithmetic is in [calculations.md](./calculations.md#other-currencies) and
 the code in `src/lib/glow/conversion.ts` (pure) and `src/lib/server/rates.ts`
 (the lookup, and the only file to change to use another source).
+
+---
+
+## 6. Feature: Rate limiting
+
+**Principle:** a person never notices it, and nobody is ever told they have a
+daily limit on expenses. It is there for scripts.
+
+Every limit is an allowance that is spent one write at a time and refills
+steadily, so quick bursts are fine. A write must fit in every allowance it counts
+against.
+
+| What | Counted per | At once | Refills |
+| :--- | :--- | :--- | :--- |
+| Add or edit an expense, payment, member or setting | IP address + group | 20 | 1 per 5 s |
+| Delete an expense or payment, or remove a member | IP address + group | 10 | 1 per 10 s |
+| Undo a delete, restore a member | IP address + group | 10 | 1 per 5 s |
+| Adding, editing and deleting, everyone together | Group | 60 | 1 per 2 s |
+| Adding, editing and deleting, across groups | IP address | 40 | 1 per 5 s |
+| All writes | IP address | 1,000 | 1,000 a day |
+| Create a group | IP address | 5 | 1 per 10 min |
+| Exchange rate preview | IP address | 30 | 1 per 2 s |
+
+* **When it triggers,** the form says "That's a lot at once. Try again in 8
+  seconds." and keeps what was typed.
+* **Undo** doesn't count against the group's shared allowance, so other people
+  can't hold it up. When an Undo fails for any reason, the message offers "Try
+  again", because the deleted row exists nowhere else.
+* **If the counting fails,** writes are allowed. Anything that costs money per use
+  must not rely on that.
+* **Privacy:** IP addresses are stored only as a keyed hash. An IPv6 visitor is
+  counted by their /64 network.
+
+The limits are in `src/lib/rateLimit.ts`. The counting is the database function
+`take_tokens()`, called through `src/lib/server/rate-limit.ts`.

@@ -19,6 +19,8 @@ import { createPortal } from "react-dom";
 import { Toast, type ToastAction, type ToastProps } from "./Toast";
 
 const SHOW_MS = 5000;
+/** A failure with a way to fix it stays up long enough to use it. */
+const SHOW_ERROR_ACTION_MS = 15000;
 
 type ShowOptions = { variant?: ToastProps["variant"]; action?: ToastAction };
 type ToastApi = { show: (message: string, options?: ShowOptions) => void; dismiss: () => void };
@@ -67,7 +69,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       variant: options?.variant ?? "success",
       action: options?.action
     });
-    timer.current = window.setTimeout(() => setActive(null), SHOW_MS);
+    timer.current = window.setTimeout(
+      () => setActive(null),
+      options?.variant === "error" && options.action ? SHOW_ERROR_ACTION_MS : SHOW_MS
+    );
   }, []);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);

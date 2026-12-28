@@ -8,7 +8,7 @@ What is built is in [features.md](./features.md); what is broken is in
 
 | # | Work | Size | Needs first |
 | :-- | :--- | :--- | :--- |
-| 1 | Rate limiting | Small | – |
+| 1 | Rate limiting: **built**, except the firewall rule (KNOWN-ISSUES 2.5) | Small | – |
 | 2 | Word links | Small–medium | 1 (it protects against guessing) |
 | 3 | Live updates | Small–medium | – |
 | 4 | AI receipts: "Copy for AI" link, then an MCP server | Small, then medium | 1 |
@@ -55,6 +55,9 @@ What that means for Potluck:
 
 ## 1. Rate limiting
 
+**Built.** [features.md](./features.md) §6 describes it as it is; this is the
+reasoning. Still to do: the firewall rule, and keeping deleted rows for 30 days.
+
 ### Why not a flat "one write every 5–10 seconds"
 
 The pace is right as an average, but as a fixed gap it blocks normal use:
@@ -70,7 +73,7 @@ The pace is right as an average, but as a fixed gap it blocks normal use:
 write every 5 seconds, and can save up a burst. A person never notices; a script
 hits the wall within seconds.
 
-### Proposed limits
+### Limits
 
 | What | Counted per | Burst | Refills |
 | :--- | :--- | :--- | :--- |

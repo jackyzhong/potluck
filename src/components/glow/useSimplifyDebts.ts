@@ -26,7 +26,7 @@ export function useSimplifyDebts(ledgerId: string, saved: boolean) {
         try {
           const result = await setSimplifyDebts(ledgerId, next);
           if (!result.ok) {
-            setError("Couldn't save that for the group. Please try again.");
+            setError(result.error);
             return;
           }
         } catch {

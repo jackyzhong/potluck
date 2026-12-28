@@ -7,6 +7,9 @@
 // touches to `ledgerId`. Knowing a ledger's id is what grants access to it, so
 // the one thing an action must never allow is reaching a row in a *different*
 // ledger by passing that row's id alongside a ledger id the caller knows.
+//
+// Each one also counts itself against the rate limits (src/lib/rateLimit.ts)
+// once its input is valid and before it touches the ledger.
 
 import {
   convertCents,
@@ -17,6 +20,8 @@ import {
   type StoredConversion
 } from "@/src/lib/glow/conversion";
 import { formatMoney } from "@/src/lib/glow/money";
+import { slowDownMessage, type RateLimitKind } from "@/src/lib/rateLimit";
+import { secondsToWait } from "@/src/lib/server/rate-limit";
 import { lookUpRate } from "@/src/lib/server/rates";
 import { db } from "@/src/lib/server/supabase";
 import type { Expense } from "@/src/lib/types";
@@ -41,6 +46,12 @@ function rejected(error: string): ActionResult<never> {
 function failed(context: string, error: unknown): ActionResult<never> {
   console.error(`${context}:`, error);
   return rejected(SAVE_FAILED);
+}
+
+/** Counts this write, and refuses it when there have been too many. */
+async function tooFast(kind: RateLimitKind, ledgerId: string): Promise<ActionResult<never> | null> {
+  const wait = await secondsToWait(kind, ledgerId);
+  return wait > 0 ? rejected(slowDownMessage(wait)) : null;
 }
 
 /** True when every id is a member of the ledger. */
@@ -68,6 +79,8 @@ export async function addMember(ledgerId: unknown, name: unknown): Promise<Actio
   if (!isUuid(ledgerId)) return rejected("Invalid request.");
   const parsed = parseMemberName(name);
   if (!parsed.ok) return parsed;
+  const limited = await tooFast("write", ledgerId);
+  if (limited) return limited;
 
   // A ledger id that does not exist fails the foreign key, so this cannot
   // create members in thin air.
@@ -89,6 +102,8 @@ export async function renameMember(
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
   const parsed = parseMemberName(name);
   if (!parsed.ok) return parsed;
+  const limited = await tooFast("write", ledgerId);
+  if (limited) return limited;
 
   const { data, error } = await db
     .from("users")
@@ -112,6 +127,8 @@ export async function removeMember(
   memberId: unknown
 ): Promise<ActionResult<{ outcome: "deleted" | "archived" }>> {
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
+  const limited = await tooFast("delete", ledgerId);
+  if (limited) return limited;
 
   const { data, error } = await db.rpc("remove_member", { p_ledger_id: ledgerId, p_user_id: memberId });
 
@@ -122,6 +139,8 @@ export async function removeMember(
 
 export async function restoreMember(ledgerId: unknown, memberId: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
+  const limited = await tooFast("undo", ledgerId);
+  if (limited) return limited;
 
   const { data, error } = await db
     .from("users")
@@ -237,6 +256,8 @@ export async function saveExpense(
   if (!parsed.ok) return parsed;
   const expense = parsed.value;
   if (expense.conversion?.kind === "stored") return rejected("Invalid request.");
+  const limited = await tooFast("write", ledgerId);
+  if (limited) return limited;
 
   let conversion: ActionResult<StoredConversion | null>;
   try {
@@ -273,6 +294,8 @@ export async function saveExpense(
 
 export async function deleteExpense(ledgerId: unknown, expenseId: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || !isUuid(expenseId)) return rejected("Invalid request.");
+  const limited = await tooFast("delete", ledgerId);
+  if (limited) return limited;
 
   // Splits go with it through their ON DELETE CASCADE.
   const { data, error } = await db
@@ -296,6 +319,8 @@ export async function restoreExpense(
   if (!isUuid(ledgerId) || !isUuid(expenseId)) return rejected("Invalid request.");
   const parsed = parseExpenseInput(input);
   if (!parsed.ok) return parsed;
+  const limited = await tooFast("undo", ledgerId);
+  if (limited) return limited;
   const expense = parsed.value;
 
   // Undo puts back exactly what was there. No conversion on a foreign expense
@@ -372,6 +397,8 @@ export async function savePayment(
   if (paymentId !== null && !isUuid(paymentId)) return rejected("Invalid request.");
   const parsed = parsePaymentInput(input);
   if (!parsed.ok) return parsed;
+  const limited = await tooFast("write", ledgerId);
+  if (limited) return limited;
   const payment = parsed.value;
 
   const memberIds = payment.createdBy
@@ -414,6 +441,8 @@ export async function savePayment(
 
 export async function deletePayment(ledgerId: unknown, paymentId: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || !isUuid(paymentId)) return rejected("Invalid request.");
+  const limited = await tooFast("delete", ledgerId);
+  if (limited) return limited;
 
   const { data, error } = await db
     .from("payments")
@@ -436,6 +465,8 @@ export async function restorePayment(
   if (!isUuid(ledgerId) || !isUuid(paymentId)) return rejected("Invalid request.");
   const parsed = parsePaymentInput(input);
   if (!parsed.ok) return parsed;
+  const limited = await tooFast("undo", ledgerId);
+  if (limited) return limited;
   const payment = parsed.value;
   const normalizedId = paymentId.toLowerCase();
 
@@ -481,6 +512,8 @@ export async function restorePayment(
 
 export async function setSimplifyDebts(ledgerId: unknown, value: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || typeof value !== "boolean") return rejected("Invalid request.");
+  const limited = await tooFast("write", ledgerId);
+  if (limited) return limited;
 
   const { data, error } = await db
     .from("ledgers")
