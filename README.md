@@ -70,6 +70,7 @@ In a git worktree, copy `.env.local` from the main checkout first; worktrees don
 This project is built with a "Documentation First" approach. Explore the internal specs below:
 
 * **[Product Requirement Document (PRD)](./docs/PRD.md):** The vision, user stories, and success metrics.
+* **[Architecture](./docs/architecture.md):** How it fits together, and the reasoning behind the main decisions.
 * **[Database Schema (DB Chart)](./docs/db-chart.md):** The relational data model and entity relationships.
 * **[Feature Specifications](./docs/features.md):** Deep dives into app logic and design decisions.
 * **[Calculations](./docs/calculations.md):** How every balance, impact and split on the group page is computed.
