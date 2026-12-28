@@ -69,6 +69,12 @@ Not reproduced on a device.
 **Next step:** keep the same list in a cookie set by the server, which that rule
 does not cover. Accounts ([roadmap.md](./roadmap.md) §4) are the full fix.
 
+### 4.5 A "Copy for AI" link loses its details if the words are retyped · Confirmed
+
+The link works exactly as the prompt gives it. If the group's words are changed
+to capitals, or the hyphens are dropped, the page still opens, but the redirect
+to the usual address drops the part after `#`, so the form isn't filled in.
+
 ## 5. Engineering & tooling
 
 ### 5.1 Test coverage stops at the balance math · Partly resolved

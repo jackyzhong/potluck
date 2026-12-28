@@ -15,3 +15,4 @@ export * from "./balances.ts";
 export * from "./composerSplit.ts";
 export * from "./composerValidation.ts";
 export * from "./shortcuts.ts";
+export * from "./aiLink.ts";
