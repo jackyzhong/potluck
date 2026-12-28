@@ -17,7 +17,7 @@ What is built is in [features.md](./features.md); what is broken is in
 | 7 | iPhone app with offline | Large | A versioned API (from 4); better with 5 |
 
 Decided by the owner on 2026-12-28: the rate limits below; claiming a name
-doesn't lock it and names needn't be unique; email first, phone later, for Canada
+doesn't lock it, and names stay unique within a group; email first, phone later, for Canada
 and the US; iPhone only, no Android for now; links made of words.
 
 **One shared piece of groundwork.** Every write today is a Next.js server
@@ -230,12 +230,8 @@ One account links to many of those rows, at most one per group.
 - Anyone with the link can still add expenses for anyone, as today. Locking a
   claimed person out of other people's entries would break the main promise.
 - Nothing is locked: anyone with the link can still rename or edit, as today.
-- A member already linked to an account can't be taken over by another one. Two
-  people called Alex are simply two members.
-- **Names needn't be unique.** Every member already has a hidden id, and all the
-  maths uses it. The one place that refuses a repeated name is the Manage users
-  form. When two active members share a name, show a number after the second
-  ("Alex 2") wherever they could be confused, without changing the stored name.
+- A member already linked to an account can't be taken over by another one.
+- Names stay unique within a group, so two people called Alex pick different ones.
 - Payments and expenses show who added them, marked when that person is signed in.
 - Later, an optional group setting: only signed-in members can make changes.
 

@@ -15,6 +15,7 @@ This document defines the logic and state transitions for complex features withi
 3. **No ownership/identity binding:** All members are equivalent, undifferentiated rows tied to the ledger (`is_placeholder` is always `true`). There is no concept of "this browser is Alice" — anyone with the link can add expenses on behalf of anyone in the list.
 
 4. **Renaming:** any member can be renamed from "Manage Users".
+   **Names are unique among a group's active members**, ignoring case, because two people with one name can't be told apart. Adding, renaming and restoring all check it. A removed member's name can be used again; restoring them then needs the other one renamed first.
 5. **Removing:** removing a member does one of two things, decided atomically by the `remove_member()` database function:
    - **No activity** (not a payer, split participant, payer or payee of any payment): the member is deleted.
    - **Any activity:** the member is **archived** (`users.archived_at` set). They disappear from the payer, split and payment pickers for new records, but stay on every record they are already part of and in the balances, so the books still add up. An archived member can still owe or be owed money, and can still be settled up with: Settle up pre-fills them even though new payments would not offer them.
