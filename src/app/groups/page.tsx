@@ -13,6 +13,8 @@ import { getVisitedGroups, type VisitedGroupSummary } from "./actions";
 
 export default function GroupsPage() {
   const [groups, setGroups] = useState<VisitedGroupSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,13 +44,14 @@ export default function GroupsPage() {
         setGroups(summaries);
       })
       .catch(() => {
-        if (!cancelled) setGroups([]);
+        // Keep the saved list as it is; it's the only copy on this device.
+        if (!cancelled) setFailed(true);
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[540px] flex-col bg-bg text-[length:var(--text-body-phone)] leading-[1.35] text-text">
@@ -74,7 +77,24 @@ export default function GroupsPage() {
       </div>
 
       <main className="mx-4 mt-4 flex flex-col rounded-card bg-surface px-3.5 shadow-card">
-        {groups === null ? (
+        {failed ? (
+          <div role="alert" className="flex flex-col items-center gap-1 px-4 py-8 text-center">
+            <span className="font-bold text-text">Couldn&apos;t load your groups</span>
+            <span className="text-[length:var(--text-meta)] text-text-muted">
+              Check your connection and try again. Nothing has been lost.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setFailed(false);
+                setAttempt((n) => n + 1);
+              }}
+              className="mt-3 inline-flex h-11 cursor-pointer items-center justify-center rounded-pill bg-surface-muted-2 px-5 font-bold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Try again
+            </button>
+          </div>
+        ) : groups === null ? (
           <div aria-busy="true" aria-label="Loading groups" className="flex flex-col">
             {[0, 1].map((row) => (
               <div

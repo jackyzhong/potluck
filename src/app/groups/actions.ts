@@ -1,20 +1,10 @@
 "use server";
 
 import { homeGroupData } from "@/src/lib/glow/conversion";
-import { memberTotals, type Payment } from "@/src/lib/glow/ledger";
-import { buildMemberOrder, type GlowMember } from "@/src/lib/glow/viewer";
-import { db } from "@/src/lib/server/supabase";
-import type { Expense, Split } from "@/src/lib/types";
+import { memberTotals } from "@/src/lib/glow/ledger";
+import { buildMemberOrder } from "@/src/lib/glow/viewer";
+import { loadLedgers } from "@/src/lib/server/ledgers";
 import { isUuid } from "@/src/lib/validation";
-
-type LedgerRow = {
-  id: string;
-  title: string;
-  emoji: string | null;
-  base_currency: string | null;
-};
-type UserRow = GlowMember & { ledger_id: string };
-type PaymentRow = Payment & { ledger_id: string };
 
 export type VisitedGroupInput = {
   ledgerId: string;
@@ -36,7 +26,8 @@ const MAX_GROUPS = 50;
 /**
  * Load lightweight summaries for ledgers opened on the caller's device.
  * Only validates UUIDs from the localStorage index — missing or deleted
- * ledgers are omitted so the client can prune them.
+ * ledgers are omitted so the client can prune them. Throws when the read
+ * fails, because an empty answer would make the client forget every group.
  */
 export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSummary[]> {
   if (!Array.isArray(entries)) return [];
@@ -56,62 +47,14 @@ export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSu
     if (clean.length >= MAX_GROUPS) break;
   }
 
-  if (clean.length === 0) return [];
-  const ledgerIds = clean.map((c) => c.ledgerId);
-
-  const [{ data: ledgers }, { data: users }, { data: expenses }, { data: payments }] = await Promise.all([
-    db.from("ledgers").select("*").in("id", ledgerIds),
-    db.from("users").select("*").in("ledger_id", ledgerIds).order("created_at", { ascending: true }),
-    db.from("expenses").select("*").in("ledger_id", ledgerIds),
-    db.from("payments").select("*").in("ledger_id", ledgerIds)
-  ]);
-
-  const ledgerRows = (ledgers ?? []) as LedgerRow[];
-  if (ledgerRows.length === 0) return [];
-
-  const expenseRows = (expenses ?? []) as Expense[];
-  const expenseIds = expenseRows.map((e) => e.id);
-  let splitRows: Split[] = [];
-  if (expenseIds.length > 0) {
-    const { data: splits } = await db.from("splits").select("*").in("expense_id", expenseIds);
-    splitRows = (splits ?? []) as Split[];
-  }
-
-  const ledgerById = new Map(ledgerRows.map((l) => [l.id, l]));
-  const usersByLedger = new Map<string, UserRow[]>();
-  for (const u of (users ?? []) as UserRow[]) {
-    const list = usersByLedger.get(u.ledger_id) ?? [];
-    list.push(u);
-    usersByLedger.set(u.ledger_id, list);
-  }
-  const expensesByLedger = new Map<string, Expense[]>();
-  const expenseToLedger = new Map<string, string>();
-  for (const e of expenseRows) {
-    expenseToLedger.set(e.id, e.ledger_id);
-    const list = expensesByLedger.get(e.ledger_id) ?? [];
-    list.push(e);
-    expensesByLedger.set(e.ledger_id, list);
-  }
-  const splitsByLedger = new Map<string, Split[]>();
-  for (const s of splitRows) {
-    const lid = expenseToLedger.get(s.expense_id);
-    if (!lid) continue;
-    const list = splitsByLedger.get(lid) ?? [];
-    list.push(s);
-    splitsByLedger.set(lid, list);
-  }
-  const paymentsByLedger = new Map<string, PaymentRow[]>();
-  for (const p of (payments ?? []) as PaymentRow[]) {
-    const list = paymentsByLedger.get(p.ledger_id) ?? [];
-    list.push(p);
-    paymentsByLedger.set(p.ledger_id, list);
-  }
+  const bundles = await loadLedgers(clean.map((c) => c.ledgerId));
+  const byId = new Map(bundles.map((b) => [b.ledger.id, b]));
 
   const out: VisitedGroupSummary[] = [];
   for (const req of clean) {
-    const ledger = ledgerById.get(req.ledgerId);
-    if (!ledger) continue;
-    const members = usersByLedger.get(ledger.id) ?? [];
+    const bundle = byId.get(req.ledgerId);
+    if (!bundle) continue;
+    const { ledger, users: members, expenses, splits, payments } = bundle;
     const activeMembers = members.filter((m) => !m.archived_at);
     const viewer = req.viewerId ? activeMembers.find((m) => m.id === req.viewerId) ?? null : null;
 
@@ -121,9 +64,9 @@ export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSu
         homeGroupData({
           homeCurrency: ledger.base_currency || "CAD",
           memberOrder: buildMemberOrder(members),
-          expenses: expensesByLedger.get(ledger.id) ?? [],
-          splits: splitsByLedger.get(ledger.id) ?? [],
-          payments: paymentsByLedger.get(ledger.id) ?? []
+          expenses,
+          splits,
+          payments
         })
       );
       viewerNetCents = totals[viewer.id]?.net ?? 0;
