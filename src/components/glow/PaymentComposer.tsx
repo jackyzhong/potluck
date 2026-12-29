@@ -84,7 +84,9 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
     amount !== initial.amount ||
     note !== initial.note ||
     date !== initial.date;
-  usePanelDirty(dirty && savedId === null);
+  // Deleted by someone else while this form was open. It stays until it's closed.
+  const gone = existing !== undefined && savedId === null && !data.payments.some((p) => p.id === existing.id);
+  usePanelDirty((dirty || gone) && savedId === null, paymentId);
 
   // Move focus onto the safe "Keep editing" choice when inline Discard appears.
   useEffect(() => {
@@ -140,7 +142,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
-    if (saving || savedId) return;
+    if (saving || savedId || gone) return;
     if (existing && !dirty) return;
     const problem = paymentProblem({ payerId, payeeId, amount }, decimals);
     if (problem) {
@@ -183,9 +185,11 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
     set(v);
     setError(null);
   };
-  const shownError = error ?? liveProblem;
+  const shownError = gone
+    ? "This payment was deleted, so your changes can't be saved. Copy anything you need, then close this."
+    : (error ?? liveProblem);
   const busy = saving || savedId !== null;
-  const submitDisabled = busy || (Boolean(existing) && !dirty);
+  const submitDisabled = busy || gone || (Boolean(existing) && !dirty);
 
   function renderPersonPill(label: string, value: string, onPick: (v: string) => void) {
     const selected = viewerFirst.find((m) => m.id === value);
@@ -366,7 +370,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
             disabled={submitDisabled}
             className="flex-[1_1_150px]"
           >
-            {busy ? "Saving…" : existing && !dirty ? "No changes yet" : existing ? "Save changes" : "Save payment"}
+            {busy ? "Saving…" : gone ? "Payment deleted" : existing && !dirty ? "No changes yet" : existing ? "Save changes" : "Save payment"}
           </Button>
         </div>
       )}

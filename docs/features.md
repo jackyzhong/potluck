@@ -336,5 +336,6 @@ How a change reaches another page:
 that goes up with every edit, and a save says which version it started from. If
 someone else got there first, the save is refused with an explanation, and
 pressing Save again replaces their version. What you are typing is never
-replaced by an update. If the thing you are editing is deleted, the form stays
+replaced by an update. If the thing you are editing is deleted, a form with
+unsaved changes says so, stays until you close it,
 and asks whether to discard it.

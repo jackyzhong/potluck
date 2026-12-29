@@ -241,7 +241,9 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   ]);
   const [openedSignature] = useState(signature);
   const dirty = editing ? signature !== openedSignature : description.trim() !== "" || amountText.trim() !== "";
-  usePanelDirty(dirty && !deleted && !saved);
+  // Deleted by someone else while this form was open. It stays until it's closed.
+  const gone = original !== null && !deleting && !saved && !data.expenses.some((e) => e.id === editId);
+  usePanelDirty((dirty || gone) && !deleted && !saved, editId);
 
   // Return focus to Delete if ConfirmStrip is dismissed.
   useEffect(() => {
@@ -374,11 +376,13 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   }));
 
   // ----- can it be saved? The reason is the Save button's label (docs/04) -----
-  const blockedReason: string | null = !hasAmount
-    ? check.blockedLabel
-    : !payerId
-      ? "Choose who paid"
-      : (check.blockedLabel ?? conversionBlocked);
+  const blockedReason: string | null = gone
+    ? "Expense deleted"
+    : !hasAmount
+      ? check.blockedLabel
+      : !payerId
+        ? "Choose who paid"
+        : (check.blockedLabel ?? conversionBlocked);
   const blocked = blockedReason !== null;
   const cleanEdit = editing && !dirty;
   const submitDisabled = blocked || saving || confirming || cleanEdit;
@@ -882,12 +886,14 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         </Button>
       ) : null}
 
-      {error ? (
+      {gone || error ? (
         <p
           role="alert"
           className="m-0 rounded-tile bg-negative-soft px-3.5 py-2.5 text-[length:var(--text-meta)] font-semibold text-negative"
         >
-          {error}
+          {gone
+            ? "This expense was deleted, so your changes can't be saved. Copy anything you need, then close this."
+            : error}
         </p>
       ) : null}
 
@@ -902,7 +908,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
             onConfirm={() => answerDiscard(true)}
           />
         </div>
-      ) : confirming ? (
+      ) : confirming && !gone ? (
         <ConfirmStrip
           title="Delete this expense?"
           body={deleteBody}
@@ -918,7 +924,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         />
       ) : (
         <div className="flex flex-wrap gap-2">
-          {editing ? (
+          {gone ? null : editing ? (
             <Button
               ref={deleteRef}
               size={48}

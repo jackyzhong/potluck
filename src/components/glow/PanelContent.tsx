@@ -18,7 +18,7 @@ import { CloseIcon } from "./icons";
 import { Money } from "./Money";
 import { ExpenseComposer } from "./ExpenseComposer";
 import { useGlowData, useViewer } from "./ViewerProvider";
-import { AddPayment, PaymentOr } from "./PaymentPanel";
+import { AddPayment, PaymentOr, useIsPayment } from "./PaymentPanel";
 import { ManageMembersPanel } from "./ManageMembersPanel";
 import { usePanelNav } from "./usePanel";
 import type { PanelLayout, PanelState } from "@/src/lib/glow/panel";
@@ -87,6 +87,7 @@ export function PanelHeader({
 export function usePanelTitle(state: PanelState): string {
   const { data } = useGlowData();
   const { viewerId, members } = useViewer();
+  const isPayment = useIsPayment("id" in state ? state.id : "", state.kind === "edit");
   switch (state.kind) {
     case "add":
       return "Add expense";
@@ -95,7 +96,7 @@ export function usePanelTitle(state: PanelState): string {
     case "members":
       return "Manage members";
     case "edit":
-      return data.payments.some((p) => p.id === state.id) ? "Edit payment" : "Edit expense";
+      return isPayment ? "Edit payment" : "Edit expense";
     case "details": {
       const expense = data.expenses.find((e) => e.id === state.id);
       if (expense) return expense.description?.trim() || "Untitled expense";

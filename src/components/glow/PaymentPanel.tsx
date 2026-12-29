@@ -11,6 +11,18 @@ import { PaymentComposer } from "./PaymentComposer";
 import { PaymentDetails } from "./PaymentDetails";
 import { useGlowData } from "./ViewerProvider";
 
+/**
+ * Whether `id` is a payment. While `editing`, one that gets deleted still counts,
+ * so its form and title aren't swapped for an expense's.
+ */
+export function useIsPayment(id: string, editing: boolean): boolean {
+  const { data } = useGlowData();
+  const exists = data.payments.some((p) => p.id === id);
+  const [seen, setSeen] = useState<string | null>(null);
+  if (exists && seen !== id) setSeen(id);
+  return exists || (editing && seen === id);
+}
+
 export function PaymentOr({
   id,
   mode,
@@ -21,13 +33,7 @@ export function PaymentOr({
   /** What shows when `id` is not a payment. */
   children: ReactNode;
 }) {
-  const { data } = useGlowData();
-  const isPayment = data.payments.some((p) => p.id === id);
-  // Someone else may delete the payment being edited. Keep its form up, so what
-  // was typed isn't swapped for an empty expense form.
-  const [editing, setEditing] = useState<string | null>(null);
-  if (isPayment && mode === "edit" && editing !== id) setEditing(id);
-  if (!isPayment && !(mode === "edit" && editing === id)) return <>{children}</>;
+  if (!useIsPayment(id, mode === "edit")) return <>{children}</>;
   return mode === "details" ? <PaymentDetails id={id} /> : <PaymentComposer key={id} paymentId={id} />;
 }
 

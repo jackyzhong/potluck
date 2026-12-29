@@ -46,7 +46,8 @@ import {
 export function usePanelState(): { state: PanelState; needsCleanup: boolean } {
   const searchParams = useSearchParams();
   const { data } = useGlowData();
-  const { editingId } = usePanelSession();
+  const { editingId, dirty, formId } = usePanelSession();
+  const unsavedId = dirty ? formId : null;
   const knownIds = useMemo(() => {
     const ids = new Set<string>();
     for (const e of data.expenses) ids.add(e.id);
@@ -54,8 +55,8 @@ export function usePanelState(): { state: PanelState; needsCleanup: boolean } {
     return ids;
   }, [data.expenses, data.payments]);
   return useMemo(
-    () => parsePanel(readPanelParams(searchParams), { knownIds, editingId }),
-    [searchParams, knownIds, editingId]
+    () => parsePanel(readPanelParams(searchParams), { knownIds, editingId, unsavedId }),
+    [searchParams, knownIds, editingId, unsavedId]
   );
 }
 

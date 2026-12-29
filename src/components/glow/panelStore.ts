@@ -14,6 +14,8 @@ export type PendingDiscard = { title: string; proceed: () => void };
 
 type Session = {
   dirty: boolean;
+  /** The row the open form edits, or null for a new one. Set together with `dirty`. */
+  formId: string | null;
   pending: PendingDiscard | null;
   /** Where an add was opened from, so Close goes back there. */
   previous: PanelState;
@@ -21,7 +23,7 @@ type Session = {
   editingId: string | null;
 };
 
-let session: Session = { dirty: false, pending: null, previous: EMPTY_PANEL, editingId: null };
+let session: Session = { dirty: false, formId: null, pending: null, previous: EMPTY_PANEL, editingId: null };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<Session>) {
@@ -52,13 +54,14 @@ export function setPanelHistory(patch: Pick<Partial<Session>, "previous" | "edit
  * Call from a form with `isDirty` true while it holds unsaved input. While
  * it's true, anything that would leave the form (Close, Esc, a click on a row,
  * swipe down, the scrim) asks "Discard…?" first. The flag clears when the form
- * unmounts. Only add and edit prompt; details never does.
+ * unmounts. Only add and edit prompt; details never does. An edit passes the id
+ * of its row, so it can stay open if that row is deleted (see parsePanel).
  */
-export function usePanelDirty(isDirty: boolean) {
+export function usePanelDirty(isDirty: boolean, formId: string | null = null) {
   useEffect(() => {
-    update({ dirty: isDirty });
-    return () => update({ dirty: false, pending: null });
-  }, [isDirty]);
+    update({ dirty: isDirty, formId });
+    return () => update({ dirty: false, formId: null, pending: null });
+  }, [isDirty, formId]);
 }
 
 /** Forget unsaved input without asking (after a successful save or delete). */
