@@ -37,17 +37,20 @@ into the dev database and prints its path. Put the PR's preview address in front
 
 ## Leaving a review
 
-Comment on the PR in plain words, on a line or on the whole thing.
+Comment on the PR however you like, on a line or on the whole thing. There are
+no special words. Agents read the comment for what it means:
 
-| Comment | What happens |
-| :--- | :--- |
-| A change or a question | It is made or answered, with a reply. The PR stays open. |
-| "Approved" | Migrations and settings listed in the PR are applied, then it is merged and checked live. |
-| "Approved, also please…" | The request is done first, then the same. |
-| "Hold" | Nothing is merged until a later "Approved". |
+- **It asks for something, or asks a question.** They make the change or answer,
+  and reply. The PR stays open.
+- **It says the PR is good to go.** They do anything else the comment asks for,
+  apply the migrations and settings listed in the PR, merge it, and check the
+  live site.
+- **It says to wait.** Nothing is merged until a later comment says otherwise.
 
-An approval covers one PR. In a stack, a PR waits until every PR below it is
-approved or merged.
+If a comment could be read as an approval or not, they ask instead of merging.
+
+An approval covers one PR, unless the comment says more. In a stack, a PR waits
+until every PR below it is approved or merged.
 
 ## What an agent does with comments
 
