@@ -1,6 +1,8 @@
 // Load the "Cabin Trip" sample group into the dev Supabase project.
 //
 //   node scripts/seed-dev.mjs
+//   node scripts/seed-dev.mjs --pr 43              a separate copy for testing PR 43
+//   node scripts/seed-dev.mjs --pr 40 --extra 402  the same, with 402 more expenses
 //
 // Reads NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY from .env.local (or
 // the environment), replaces the sample group, and prints its URL. Safe to
@@ -14,6 +16,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
 // The only project this script may write to. An allow-list on purpose: any
@@ -27,6 +30,12 @@ function fail(message) {
   console.error(`seed-dev: ${message}`);
   process.exit(1);
 }
+
+const { values: options } = parseArgs({
+  options: { pr: { type: "string" }, extra: { type: "string", default: "0" } }
+});
+if (options.pr !== undefined && !/^[1-9]\d*$/.test(options.pr)) fail("--pr takes a pull request number.");
+const extra = Number(options.extra);
 
 // Variables already in the environment win over the file, as in Next.js.
 try {
@@ -62,7 +71,8 @@ const db = createClient(url, secretKey, {
 // them. The same fixture id always maps to the same uuid, which gives the
 // group a fixed URL and lets a re-run find and replace what it loaded before.
 function uuidFor(fixtureId) {
-  const h = createHash("sha1").update(`potluck-seed:${fixtureId}`).digest("hex");
+  const scope = options.pr ? `potluck-seed:pr-${options.pr}` : "potluck-seed";
+  const h = createHash("sha1").update(`${scope}:${fixtureId}`).digest("hex");
   const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
@@ -85,6 +95,31 @@ function check({ error }, what) {
 
 const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
 const ledgerId = uuidFor(fixture.ledger.id);
+
+// Each pull request gets its own copy, so testing one never disturbs another.
+if (options.pr) {
+  fixture.ledger.title += ` (PR ${options.pr})`;
+  console.log(`Path on the PR's Vercel preview: /ledger/${ledgerId}`);
+}
+
+// Extra expenses, for testing a big group. Everyone pays for the same number of
+// equal $6.00-a-head expenses, so they cancel out and no balance changes. The
+// cap is because old expenses are read back in one page of at most 1,000 rows.
+if (!Number.isInteger(extra) || extra < 0 || extra > 900 || extra % fixture.users.length !== 0) {
+  fail(`--extra takes a multiple of ${fixture.users.length}, up to 900.`);
+}
+const firstDay = Math.min(...fixture.expenses.map((e) => Date.parse(e.created_at)));
+for (let i = 0; i < extra; i++) {
+  fixture.expenses.push({
+    id: `e-extra-${i}`,
+    payer_id: fixture.users[i % fixture.users.length].id,
+    description: `Extra expense ${i + 1}`,
+    amount_cents: 600 * fixture.users.length,
+    original_currency: fixture.ledger.base_currency,
+    created_at: new Date(firstDay - (i + 1) * 3_600_000).toISOString(),
+    split: { mode: "equal", participants: fixture.users.map((u) => u.id) }
+  });
+}
 
 // Ledger order decides who absorbs leftover cents, so make it explicit.
 const members = [...fixture.users].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -140,7 +175,11 @@ async function deleteLedgers(ids) {
     const { data: expenses, error } = await db.from("expenses").select("id").eq("ledger_id", id);
     check({ error }, "reading old expenses");
     const expenseIds = expenses.map((e) => e.id);
-    if (expenseIds.length > 0) check(await db.from("splits").delete().in("expense_id", expenseIds), "deleting old splits");
+    // In batches, because the ids go in the request's URL and that has a length limit.
+    for (let i = 0; i < expenseIds.length; i += 100) {
+      const batch = expenseIds.slice(i, i + 100);
+      check(await db.from("splits").delete().in("expense_id", batch), "deleting old splits");
+    }
     check(await db.from("payments").delete().eq("ledger_id", id), "deleting old payments");
     check(await db.from("expenses").delete().eq("ledger_id", id), "deleting old expenses");
     check(await db.from("users").delete().eq("ledger_id", id), "deleting old members");
