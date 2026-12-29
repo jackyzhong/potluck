@@ -12,8 +12,8 @@ import {
   splitAmounts,
   viewerLedger,
   visibleChips,
-  type Expense,
   type GroupData,
+  type HomeExpense,
   type Payment,
   type Split
 } from "./index.ts";
@@ -209,10 +209,10 @@ test("hero counts and chips: zero chips are hidden (D11)", () => {
 
 // ---------- small hand-built cases ----------
 
-const expense = (over: Partial<Expense> & Pick<Expense, "id" | "payer_id" | "amount_cents">): Expense => ({
+const expense = (over: Partial<HomeExpense> & Pick<HomeExpense, "id" | "payer_id" | "amount_cents">): HomeExpense => ({
   ledger_id: "L",
   description: over.id,
-  original_currency: "CAD",
+  original: null,
   created_at: "2026-02-01T00:00:00.000Z",
   ...over
 });
@@ -310,7 +310,7 @@ function randomGroup(seed: number): GroupData {
   const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
   const memberOrder = ["u1", "u2", "u3", "u4", "u5", "u6"].slice(0, 2 + Math.floor(rnd() * 5));
 
-  const expenses: Expense[] = [];
+  const expenses: HomeExpense[] = [];
   const splits: Split[] = [];
   const count = 1 + Math.floor(rnd() * 12);
   for (let i = 0; i < count; i++) {

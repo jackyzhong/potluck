@@ -124,11 +124,10 @@ With Simplify Debts on, the suggested transfers are not raw pairwise debts.
 Settling a simplified transfer is still correct — the arithmetic does not care
 — and is the point of simplification.
 
-**Currency.** Payments are recorded in the ledger's base currency only, until
-the exchange-rate work in [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) §1.4 lands.
-Editing an existing payment writes back that payment's own currency rather than
-the ledger's current base, so changing the base later cannot silently relabel
-what was already recorded.
+**Currency.** Payments are recorded in the group's home currency only; the
+server refuses any other. Paying someone back in another currency is the next
+step (see [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) §1.6). Editing an existing
+payment writes back that payment's own currency.
 
 **History.** Payments appear in the Activity ledger alongside expenses, in one
 chronological order, tagged "Payment" and phrased from the viewer's side
@@ -191,3 +190,59 @@ Cabin Trip group; see `scripts/landing-screenshots/README.md`).
 `/create-group` creates a group together with its first members in one step.
 `/groups` lists the groups this device has visited (kept in `localStorage`,
 up to 50).
+
+---
+
+## 5. Feature: Expenses in other currencies
+
+**Principle:** a group has one **home currency**, chosen when it is created, and
+every balance is in it. An expense can be entered in any of the 51 currencies in
+`src/lib/currencies.ts`; it is converted when it is saved, and the result is
+stored with it.
+
+**Adding one.** The currency pill in the composer opens a searchable list, with
+the home currency and the ones the group already uses at the top. Picking
+another currency adds a "Counts as CA$ 44.31" row under the amount, with the
+rate and its date ("1 CAD = 112.84 JPY · today's rate"). The split is entered
+in the currency that was paid; the line about the viewer's balance is in the
+home currency.
+
+**The rate** is the published one for the expense's date, looked up live from
+[Frankfurter](https://frankfurter.dev), which blends central banks' reference
+rates. It is free and needs no key. A date in the future gets the newest rate.
+
+**Typing the total instead.** Card companies don't use the published rate, so
+"Counts as" can be typed over with what the statement says. It is then marked
+"set by hand". A typed total more than 25% away from the published one gets a
+"Check this total" note, which never blocks saving. If the rate can't be
+fetched, typing the total is also the way to save anyway.
+
+**Editing keeps the rate.** Opening a group never looks up a rate, so saved
+balances don't move. Editing an expense keeps its rate too:
+
+| What changed | What happens to the rate |
+| :--- | :--- |
+| Description, payer, split | Nothing. The stored total stays to the cent. |
+| Amount | The new amount is converted at the stored rate. |
+| Date | A published rate is looked up again for the new date. A typed total stays. |
+| Currency | Looked up for the new currency. Changing it to the home currency removes the rate. |
+| "Use the Sep 18 rate" pressed | Replaces a typed total, or 1:1, with the published rate. |
+
+Changing something back before saving brings the stored rate back. Undo after a
+delete restores the rate exactly. Duplicate starts a new expense in the same
+currency at today's rate.
+
+**Showing one.** The ledger shows the home-currency total with the original
+amount beneath it; details lead with the original amount, then what it counts
+as and why. Search finds an expense by either amount, or by currency code.
+
+**Old expenses.** A foreign expense saved before rates existed still counts one
+for one, and says so (KNOWN-ISSUES §1.7).
+
+**Trust.** The browser only says *which* rate to use. The server looks the
+published rate up itself when saving, and reads a kept one from the database, so
+the preview on screen is never what gets stored.
+
+The arithmetic is in [calculations.md](./calculations.md#other-currencies) and
+the code in `src/lib/glow/conversion.ts` (pure) and `src/lib/server/rates.ts`
+(the lookup, and the only file to change to use another source).

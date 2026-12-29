@@ -11,6 +11,7 @@ Most bill-splitting apps have become bloated with intrusive ads, daily transacti
 * **Zero-Friction Onboarding:** Share a unique URL; invitees join and log expenses in seconds.
 * **Placeholder Identity:** Organizers can add names to the ledger immediately; users "claim" their profiles later.
 * **Audit-Ready Accuracy:** Built with financial integrity in mind, utilizing integer-based currency math to prevent rounding errors.
+* **Any Currency:** Add expenses in what you paid; balances stay in the group's home currency, at a rate fixed when the expense was added.
 * **Debt Simplification:** A built-in algorithm minimizes the total number of transactions required to settle up.
 
 ## Tech Stack
@@ -36,6 +37,8 @@ npm install
 npm run dev
 npm test
 ```
+
+Exchange rates come from [Frankfurter](https://frankfurter.dev), which needs no key or setup.
 
 Schema changes go in [`supabase/migrations/`](./supabase/migrations/).
 

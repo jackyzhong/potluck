@@ -65,3 +65,10 @@ test("the 6450 / 4 example on board 09, through T03's functions", () => {
   const impact = composerImpact({ viewerId: "sam", payerId: "sam", amountCents: 6450, shares });
   assert.deepEqual(impact, { cents: 4837, kind: "owed", involved: true });
 });
+
+test("amount fields and parsing follow a currency with no decimals", () => {
+  assert.equal(filterAmountInput("5,000", 0), "5,000");
+  assert.equal(filterAmountInput("12.50", 0), "12"); // never 1250
+  assert.equal(parseAmountCents("5,000", 0), 5000);
+  assert.equal(parseAmountCents("₩5,000", 0), 5000);
+});

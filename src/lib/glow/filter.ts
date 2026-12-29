@@ -2,6 +2,7 @@
 // search"). Pure functions over the viewer's ledger rows. Filtering only hides
 // rows: it never recomputes `balanceAfterCents`, so call it after `viewerLedger`.
 
+import { CURRENCIES, currencyDecimals } from "../currencies.ts";
 import type { GroupData, LedgerRow } from "./ledger.ts";
 
 export type FilterKind = "all" | "expenses" | "payments" | "involving";
@@ -31,19 +32,25 @@ export function participantsByRow(
   return out;
 }
 
-// "$109", "CA$109.74", "€5": a currency prefix, then the number.
-const CURRENCY_PREFIX = /^(?:[a-z]{1,3}\s*)?[$€£¥]\s*/i;
+// "$109", "CA$109.74", "₩5,000": a currency symbol, then the number.
+const CURRENCY_PREFIX = /^(?:[a-z]{1,3}\s*)?\p{Sc}\s*/iu;
+// "THB 100": currencies with no symbol of their own are shown by code.
+const CODE_PREFIX = /^([a-z]{3})\s*(?=[\d.])/i;
 
 /** The digits a query asks for ("109", "109.7"), or null when it isn't an amount. */
 export function amountQuery(query: string): string | null {
-  const q = query.trim().replace(CURRENCY_PREFIX, "").replace(/,/g, "");
+  const q = query
+    .trim()
+    .replace(CURRENCY_PREFIX, "")
+    .replace(CODE_PREFIX, (prefix, code: string) => (Object.hasOwn(CURRENCIES, code.toUpperCase()) ? "" : prefix))
+    .replace(/,/g, "");
   return /^\d+(\.\d{0,2})?$/.test(q) ? q : null;
 }
 
-/** "109.74", the way a person would type a total. */
-export function amountText(cents: number): string {
-  const abs = Math.abs(cents);
-  return `${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+/** "109.74", or "5000" for yen: the way a person would type a total. */
+export function amountText(cents: number, currency = "CAD"): string {
+  const decimals = currencyDecimals(currency);
+  return (Math.abs(cents) / 10 ** decimals).toFixed(decimals);
 }
 
 export type MatchContext = {
@@ -51,13 +58,16 @@ export type MatchContext = {
   names: ReadonlyMap<string, string>;
   /** Viewer id when known, so displayed payment titles like "paid you" are searchable. */
   viewerId?: string | null;
+  /** The group's home currency, for reading the totals. Defaults to CAD, as formatMoney does. */
+  currency?: string;
 };
 
 /**
  * Case-insensitive search over the description, the payer and payee names,
  * rendered payment wording, the payment note and the total. An amount query
  * matches from the start of the total, so `109`, `$109` and `109.74` all find
- * CA$109.74, while `74` doesn't.
+ * CA$109.74, while `74` doesn't. A foreign expense is found by what was paid
+ * (`5000`, `JPY`) as well as by what it came to in the home currency.
  */
 export function matchesQuery(row: LedgerRow, query: string, ctx: MatchContext): boolean {
   const q = query.trim().toLowerCase();
@@ -70,10 +80,13 @@ export function matchesQuery(row: LedgerRow, query: string, ctx: MatchContext): 
     else if (ctx.viewerId && row.payerId === ctx.viewerId) paymentPhrase = `you paid ${payee ?? ""}`;
     else paymentPhrase = `${payer ?? ""} paid ${payee ?? ""}`;
   }
-  const fields = [row.title, row.note, payer, payee, paymentPhrase];
+  const { original } = row;
+  const fields = [row.title, row.note, payer, payee, paymentPhrase, original?.currency];
   if (fields.some((f) => f && f.toLowerCase().includes(q))) return true;
   const amount = amountQuery(query);
-  return amount !== null && amountText(row.totalCents).startsWith(amount);
+  if (amount === null) return false;
+  if (amountText(row.totalCents, ctx.currency).startsWith(amount)) return true;
+  return original !== null && amountText(original.cents, original.currency).startsWith(amount);
 }
 
 export type FilterContext = MatchContext & {

@@ -8,12 +8,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { savePayment } from "@/src/app/ledger/[id]/actions";
-import { CURRENCIES } from "@/src/lib/currencies";
+import { currencyDecimals } from "@/src/lib/currencies";
 import { pickableMembers } from "@/src/lib/members";
 import {
   centsToInput,
   paymentCreatedAt,
-  currencyDecimals,
   dateInputValue,
   parsePaymentAmountCents,
   paymentImpact,
@@ -46,7 +45,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
 
   const existing = paymentId ? data.payments.find((p) => p.id === paymentId) : undefined;
   const currencyCode = existing?.original_currency ?? baseCurrency;
-  const decimals = currencyDecimals(CURRENCIES[currencyCode] ? currencyCode : "CAD");
+  const decimals = currencyDecimals(currencyCode);
 
   const [initial] = useState(() => {
     const prefill = existing ? null : peekPaymentPrefill();
@@ -249,7 +248,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
               placeholder={centsToInput(0, decimals)}
               value={amount}
               onChange={(e) => {
-                setAmount(filterAmountInput(e.target.value));
+                setAmount(filterAmountInput(e.target.value, decimals));
                 setError(null);
               }}
               aria-invalid={error !== null && parsedAmount === null}

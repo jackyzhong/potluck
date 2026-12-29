@@ -141,7 +141,7 @@ test("expense amounts, currencies, dates and ids are all checked", () => {
     { amountCents: 10.5 },
     { amountCents: "1000" },
     { amountCents: LIMITS.amountCents + 1 },
-    { currency: "GBP" },
+    { currency: "XYZ" },
     { createdAt: "not a date" },
     { createdAt: 0 },
     { payerId: "me" },
@@ -296,11 +296,48 @@ test("payments are checked the same way, and nobody can pay themselves", () => {
     { payerId: "x" },
     { amountCents: 0 },
     { amountCents: 1.5 },
-    { currency: "JPY" },
+    { currency: "XYZ" },
     { note: "x".repeat(LIMITS.note + 1) },
     { createdAt: "yesterday-ish" },
     { createdBy: "not-a-uuid" }
   ]) {
     assert.equal(parsePaymentInput(payment(bad)).ok, false, JSON.stringify(bad));
+  }
+});
+
+test("an expense in another currency says how it is converted", () => {
+  const conversion = (input: unknown) => {
+    const parsed = parseExpenseInput(expense({ currency: "JPY", conversion: input }));
+    return parsed.ok ? parsed.value.conversion : "refused";
+  };
+  assert.equal(conversion(undefined), null);
+  assert.equal(conversion(null), null);
+  assert.deepEqual(conversion({ kind: "keep", baseCents: 5 }), { kind: "keep" });
+  assert.deepEqual(conversion({ kind: "published", day: "2026-09-18" }), { kind: "published", day: "2026-09-18" });
+  assert.deepEqual(conversion({ kind: "manual", baseCents: 4512 }), { kind: "manual", baseCents: 4512 });
+  const undo = { kind: "stored", baseCents: 4431, rate: 0.0088629, source: "published", rateDate: "2026-09-18" };
+  assert.deepEqual(conversion(undo), undo);
+  assert.deepEqual(conversion({ ...undo, source: "manual", rateDate: null }), { ...undo, source: "manual", rateDate: null });
+
+  for (const bad of [
+    "published",
+    [],
+    {},
+    { kind: "guess" },
+    { kind: "published" },
+    { kind: "published", day: "2026-02-31" },
+    { kind: "published", day: "18/09/2026" },
+    { kind: "manual" },
+    { kind: "manual", baseCents: 0 },
+    { kind: "manual", baseCents: -5 },
+    { kind: "manual", baseCents: 10.5 },
+    { kind: "manual", baseCents: LIMITS.amountCents + 1 },
+    { ...undo, rate: 0 },
+    { ...undo, rate: "1" },
+    { ...undo, rate: Infinity },
+    { ...undo, source: "me" },
+    { ...undo, rateDate: null }
+  ]) {
+    assert.equal(conversion(bad), "refused", JSON.stringify(bad));
   }
 });

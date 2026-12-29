@@ -12,6 +12,7 @@ import {
   parseHundredths,
   parseShares,
   reopenSplit,
+  refitExact,
   restrictForm,
   rowsShowSave,
   sanitizeDecimalInput,
@@ -37,7 +38,9 @@ test("sanitizeDecimalInput keeps digits and one point, no extra decimals", () =>
   assert.equal(sanitizeDecimalInput("CA$ 1,045.505", 2), "1045.50");
   assert.equal(sanitizeDecimalInput("1.2.3", 2), "1.23");
   assert.equal(sanitizeDecimalInput("-5", 2), "5");
-  assert.equal(sanitizeDecimalInput("12.5", 0), "125");
+  // Yen has no decimals, so the fraction goes. It must never read as 125 yen.
+  assert.equal(sanitizeDecimalInput("12.5", 0), "12");
+  assert.equal(sanitizeDecimalInput("5,000", 0), "5000");
   assert.equal(sanitizeDecimalInput("abc", 2), "");
   assert.equal(sanitizePercentInput("33.333"), "33.33");
 });
@@ -320,6 +323,8 @@ test("restrictForm drops members who aren't rows any more", () => {
 const day = (iso: string) => iso.slice(0, 10);
 const saved: SaveSnapshot = {
   amountCents: 6450,
+  currency: "CAD",
+  baseCents: null,
   payerId: "you",
   description: "Shawarma ",
   splitMode: "percent",
@@ -331,6 +336,8 @@ const saved: SaveSnapshot = {
 };
 const shownExpense = {
   amount_cents: 6450,
+  original_currency: "CAD",
+  base_amount_cents: null as number | null,
   payer_id: "you",
   description: "Shawarma",
   split_mode: "percent",
@@ -354,6 +361,22 @@ test("rowsShowSave is true only once the refreshed rows carry the saved numbers"
   );
   assert.equal(rowsShowSave(shownExpense, shownSplits.slice(0, 1), saved, day), false);
   assert.equal(rowsShowSave(undefined, shownSplits, saved, day), false);
+});
+
+test("rowsShowSave waits for the currency and the converted total too", () => {
+  // An edit can change only the rate, which leaves every other number alone.
+  const usd = { ...saved, currency: "USD", baseCents: 9109 };
+  const shownUsd = { ...shownExpense, original_currency: "USD", base_amount_cents: 9109 };
+  assert.equal(rowsShowSave(shownUsd, shownSplits, usd, day), true);
+  assert.equal(rowsShowSave({ ...shownUsd, base_amount_cents: 9000 }, shownSplits, usd, day), false);
+  assert.equal(rowsShowSave({ ...shownUsd, base_amount_cents: null }, shownSplits, usd, day), false);
+  assert.equal(rowsShowSave({ ...shownUsd, original_currency: "EUR" }, shownSplits, usd, day), false);
+});
+
+test("refitExact re-reads typed amounts for a currency without decimals", () => {
+  const f = form({ mode: "exact", exact: { you: "12.50", priya: "7", marco: "" } });
+  assert.deepEqual(refitExact(f, 0).exact, { you: "12", priya: "7", marco: "" });
+  assert.deepEqual(refitExact(f, 2).exact, f.exact);
 });
 
 test("blank rows are the ones with nothing typed", () => {

@@ -17,6 +17,7 @@ import {
   sharesSummary
 } from "@/src/lib/glow/composerSplit";
 import { joinNames } from "@/src/lib/glow/composer";
+import { smallestUnit } from "@/src/lib/glow/money";
 import { Button } from "./Button";
 import { MinusIcon, PlusIcon } from "./icons";
 import { Money } from "./Money";
@@ -36,7 +37,7 @@ const bareInput =
   "min-w-0 w-full flex-1 border-0 bg-transparent p-0 text-right font-bold text-text outline-none placeholder:font-normal placeholder:text-text-muted";
 
 /** "CA$" for CAD, "€" for EUR: the same prefix <Money> would print. */
-function currencyPrefix(currency: string): string {
+export function currencyPrefix(currency: string): string {
   try {
     const parts = new Intl.NumberFormat("en-US", { style: "currency", currency }).formatToParts(0);
     return parts.find((p) => p.type === "currency")?.value ?? currency;
@@ -239,8 +240,8 @@ export function SharesBody({
         <p className="m-0 mt-1 text-[length:var(--text-meta)] text-text-muted">
           One share is {formatPerShareAmount(totalCents, totalShares, decimals, currency)}, so{" "}
           {extraIds.length === 1
-            ? `${nameOf(extraIds[0], true)} ${extraIds[0] === viewerId ? "take" : "takes"} the extra cent.`
-            : `${joinNames(extraIds.map((id) => nameOf(id, true)))} take the extra cents.`}
+            ? `${nameOf(extraIds[0], true)} ${extraIds[0] === viewerId ? "take" : "takes"} the extra ${smallestUnit(currency)}.`
+            : `${joinNames(extraIds.map((id) => nameOf(id, true)))} each take an extra ${smallestUnit(currency)}.`}
         </p>
       ) : null}
     </div>

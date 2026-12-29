@@ -91,6 +91,12 @@ function Row({
       </td>
       <td className={`${cell} text-right`}>
         <Money cents={row.totalCents} currency={currency} />
+        {row.original ? (
+          <span className="block text-[length:var(--text-small)] text-text-muted">
+            <Money cents={row.original.cents} currency={row.original.currency} />
+            {row.original.converted ? null : " at 1:1"}
+          </span>
+        ) : null}
       </td>
       <td className={`${cell} whitespace-nowrap text-right`}>
         {hasViewer ? <Impact item={item} currency={currency} /> : null}

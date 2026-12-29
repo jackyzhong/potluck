@@ -9,7 +9,7 @@ export type PersonChipsProps = {
   chips: readonly PairBalance[];
   /** Everyone in the group, to look the names up. */
   members: readonly GlowMember[];
-  /** The group currency, for the spoken label only (the chips themselves print no currency). */
+  /** The home currency: spoken in the label, and it sets the decimals. The chips print no symbol. */
   currency?: string;
   /** Called with the member's id when a chip is pressed. T10 turns this into the "with {name}" filter. */
   onSelect?: (memberId: string) => void;
@@ -65,7 +65,7 @@ export function PersonChips({ chips, members, currency, onSelect, selectedId }: 
                 {member.name}
               </span>
               <span className="text-[length:var(--text-small)] font-bold tabular-nums sm:text-[length:var(--text-meta)]">
-                <Money cents={chip.cents} compact />
+                <Money cents={chip.cents} currency={currency} compact />
               </span>
             </button>
           </li>

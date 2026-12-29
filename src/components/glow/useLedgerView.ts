@@ -82,6 +82,7 @@ export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean 
               payeeId: null,
               note: null,
               totalCents: ev.expense.amount_cents,
+              original: ev.expense.original,
               involved: false,
               impactCents: null,
               balanceAfterCents: 0
@@ -95,6 +96,7 @@ export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean 
               payeeId: ev.payment.payee_id,
               note: ev.payment.note,
               totalCents: ev.payment.amount_cents,
+              original: null,
               involved: false,
               impactCents: null,
               balanceAfterCents: 0
@@ -113,7 +115,7 @@ export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean 
     // Hide rows after viewerLedger: each keeps the balance it had in the full history.
     const names = new Map(members.map((m) => [m.id, m.name]));
     const rows = applyFilters
-      ? filterLedger(allRows, applied, { names, participants, viewerId })
+      ? filterLedger(allRows, applied, { names, participants, viewerId, currency })
       : allRows;
     return rows.map((row, index): LedgerItem => {
       const payer = person(row.payerId);
@@ -145,7 +147,7 @@ export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean 
         direction
       };
     });
-  }, [allRows, members, slots, viewerId, selectedId, applied, applyFilters, participants]);
+  }, [allRows, members, slots, viewerId, selectedId, applied, applyFilters, participants, currency]);
 
   const select = useCallback((id: string) => openDetails(id), [openDetails]);
 

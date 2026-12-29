@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import {
   centsToInput,
   paymentCreatedAt,
-  currencyDecimals,
   dateInputValue,
   parsePaymentAmountCents,
   paymentImpact,
@@ -40,11 +39,6 @@ test("centsToInput round-trips with parsePaymentAmountCents", () => {
   for (const cents of [1, 99, 100, 125005, 1999]) {
     assert.equal(parsePaymentAmountCents(centsToInput(cents)), cents);
   }
-});
-
-test("currencyDecimals", () => {
-  assert.equal(currencyDecimals("CAD"), 2);
-  assert.equal(currencyDecimals("JPY"), 0);
 });
 
 test("paymentProblem names the first thing wrong", () => {

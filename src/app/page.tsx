@@ -4,6 +4,7 @@ import { Kbd } from "@/src/components/glow/Kbd";
 import { LandingScreenshot } from "@/src/components/glow/LandingScreenshot";
 
 const GITHUB_URL = "https://github.com/jackyzhong/potluck";
+const FRANKFURTER_URL = "https://frankfurter.dev";
 
 function ArrowRightIcon() {
   return (
@@ -369,6 +370,18 @@ export default function Home() {
                 </div>
               ))}
             </div>
+            <p className="m-0 border-t border-line pt-3.5 text-[13px] leading-[1.5] text-text-secondary">
+              Exchange rates come from{" "}
+              <a
+                href={FRANKFURTER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-positive underline focus-visible:rounded-pill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Frankfurter
+              </a>
+              , a free, open-source API. Thank you to everyone who builds it and keeps it free.
+            </p>
             <a
               id="github"
               href={GITHUB_URL}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { formatMoney, moneyTone, MINUS } from "./money.ts";
+import { formatMoney, moneyTone, smallestUnit, MINUS } from "./money.ts";
 
 test("formats cents as CA$ with grouping and two decimals", () => {
   assert.equal(formatMoney(117590), "CA$1,175.90");
@@ -56,4 +56,18 @@ test("moneyTone: auto follows the sign, explicit tones win", () => {
   assert.equal(moneyTone(0, "auto"), "neutral");
   assert.equal(moneyTone(5, "negative"), "negative");
   assert.equal(moneyTone(-5, "neutral"), "neutral");
+});
+
+test("decimals come from our own table, not from Intl's", () => {
+  // Intl gives forint and rupiah 0 decimals in some versions and 2 in others.
+  assert.equal(formatMoney(5000, { currency: "IDR" }).replace(/\s/g, " "), "IDR 5,000");
+  assert.equal(formatMoney(5000, { currency: "HUF" }).replace(/\s/g, " "), "HUF 5,000");
+  assert.equal(formatMoney(5000, { currency: "KRW", compact: true }), "+5,000");
+  assert.equal(formatMoney(5000, { currency: "THB" }).replace(/\s/g, " "), "THB 50.00");
+});
+
+test("smallestUnit names one minor unit", () => {
+  assert.equal(smallestUnit("CAD"), "cent");
+  assert.equal(smallestUnit("JPY"), "¥1");
+  assert.equal(smallestUnit("GBP"), "£0.01");
 });
