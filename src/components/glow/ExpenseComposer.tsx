@@ -29,6 +29,9 @@ import {
 } from "react";
 import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deleteExpense, restoreExpense, saveExpense } from "@/src/app/g/[slug]/actions";
+import { addEntry } from "@/src/lib/offline/outbox";
+import { useOffline } from "@/src/lib/offline/connection";
+import { useNewEntryId } from "@/src/components/offline/useNewEntryId";
 import { currencyDecimals } from "@/src/lib/currencies";
 import {
   blankExactIds,
@@ -84,7 +87,7 @@ import { ExactBody, PercentBody, SharesBody, type SplitRow } from "./SplitBodies
 import { useToast } from "./ToastProvider";
 import { usePanelNav } from "./usePanel";
 import { useIsPhone } from "./useIsPhone";
-import { useRateQuote } from "./useRateQuote";
+import { useRateQuote, type RateQuote } from "./useRateQuote";
 import { useGlowData, useViewer } from "./ViewerProvider";
 
 const DESCRIPTION_MAX = 50;
@@ -218,7 +221,8 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   // Which version this edit replaces. Moves on only after the person has been
   // told that someone else changed the expense (saveExpense).
   const [version, setVersion] = useState(original?.expense.version);
-  const [saved, setSaved] = useState<{ id: string; snapshot: SaveSnapshot } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; waiting: boolean; snapshot: SaveSnapshot } | null>(null);
+  const newId = useNewEntryId();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -291,13 +295,29 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
       conversion: original.conversion
     }
   });
-  const { quote, retry } = useRateQuote({
+  const offline = useOffline();
+  const { quote: published, retry } = useRateQuote({
     from: currency,
     to: homeCurrency,
     day: date,
     // A typed total is checked against the published rate, so it wants one too.
     wanted: conversion === "published" || conversion === "typed"
   });
+  // No connection to look a rate up with: go by the last one this group used.
+  // The server looks up the real one when the expense is sent.
+  const lastRate = useMemo(
+    () => stored.expenses.find((e) => e.original_currency === currency && e.rate_source === "published" && e.exchange_rate),
+    [stored.expenses, currency]
+  );
+  const quote: RateQuote =
+    !editing && offline && published.status !== "ready" && lastRate?.exchange_rate
+      ? {
+          status: "ready",
+          rate: Number(lastRate.exchange_rate),
+          date: lastRate.rate_date ?? dayString(new Date(lastRate.created_at)),
+          estimate: true
+        }
+      : published;
   const baseCents = ((): number | null => {
     if (total === null) return null;
     switch (conversion) {
@@ -462,7 +482,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     setSaving(true);
     setError(null);
     try {
-      const result = await saveExpense(ledgerId, editId ?? null, {
+      const input = {
         payerId,
         description: trimmed,
         amountCents: total,
@@ -473,14 +493,38 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         // "Added by" names whoever first added it; the database ignores this on edit.
         createdBy: editing ? null : viewerId,
         splits
-      }, version);
-      if (!result.ok) {
-        setError(result.error);
-        if (result.currentVersion !== undefined) setVersion(result.currentVersion);
-        setSaving(false);
-        return;
+      };
+      // createdAt holds the time of this press, so the day stands in for it.
+      const id = editId ?? newId.idFor({ ...input, createdAt: date });
+      let waiting = false;
+      let storedBase: number | null;
+      if (editing) {
+        const result = await saveExpense(ledgerId, id, input, version);
+        if (!result.ok) {
+          setError(result.error);
+          if (result.currentVersion !== undefined) setVersion(result.currentVersion);
+          setSaving(false);
+          return;
+        }
+        storedBase = result.data.baseCents;
+      } else {
+        const result = await addEntry({
+          kind: "expense",
+          id,
+          ledgerId,
+          input,
+          baseCents: choice === null ? null : baseCents
+        });
+        if (!result.ok) {
+          setError(result.error);
+          setSaving(false);
+          return;
+        }
+        newId.done();
+        waiting = result.waiting;
+        storedBase = result.baseCents;
       }
-      refresh();
+      if (editing) refresh(); // a new one is drawn already, and GroupView loads the rows
       if (addAnother) {
         // Keep payer, date, mode and participants; start the next one. Exact
         // amounts belonged to the last total, so they go; percentages and
@@ -492,18 +536,19 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         setForm((cur) => ({ ...cur, exact: {} }));
         setTouched((t) => ({ ...t, exact: false }));
         setSaving(false);
-        nav.dispatch({ type: "saved", id: result.data.id, another: true });
+        nav.dispatch({ type: "saved", id, another: true, waiting });
         amountRef.current?.focus();
       } else {
         // Wait for the refreshed rows to show the change before the panel
         // switches to details, or the URL rewrite would race the refresh and
         // Next would drop it (see the effect below).
         setSaved({
-          id: result.data.id,
+          id,
+          waiting,
           snapshot: {
             amountCents: total,
             currency,
-            baseCents: result.data.baseCents,
+            baseCents: storedBase,
             payerId,
             description: trimmed,
             splitMode: mode,
@@ -529,7 +574,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         )
       : stored.expenses.some((e) => e.id === saved.id);
     if (arrived) {
-      nav.dispatch({ type: "saved", id: saved.id });
+      nav.dispatch({ type: "saved", id: saved.id, waiting: saved.waiting });
       return;
     }
     // The refresh never showed it (someone else changed it, or the network

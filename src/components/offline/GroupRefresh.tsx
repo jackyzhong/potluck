@@ -44,8 +44,9 @@ export function useGroupRows(given: LedgerBundle, savedAt: number | null) {
   const { id } = given.ledger;
   const [loaded, setLoaded] = useState<Loaded | null>(() => lastLoaded.get(id) ?? null);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
-  const newer = loaded !== null && loaded.bundle.ledger.revision > given.ledger.revision;
+  const newer = loaded !== null && loaded.bundle.ledger.revision >= given.ledger.revision;
   const group = newer ? loaded.bundle : given;
+  const askedAt = newer ? loaded.askedAt : 0;
 
   const refresh = useCallback(() => {
     const askedAt = Date.now();
@@ -79,5 +80,5 @@ export function useGroupRows(given: LedgerBundle, savedAt: number | null) {
     saveGroup(group).catch(() => {});
   }, [group]);
 
-  return { group, asOf: Math.max(savedAt ?? 0, checkedAt ?? 0) || null, refresh, stillRight };
+  return { group, askedAt, asOf: Math.max(savedAt ?? 0, checkedAt ?? 0) || null, refresh, stillRight };
 }

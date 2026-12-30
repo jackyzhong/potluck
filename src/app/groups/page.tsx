@@ -6,6 +6,7 @@ import { InstallHint } from "@/src/components/glow/InstallHint";
 import { Money } from "@/src/components/glow/Money";
 import { OpenGroupForm } from "@/src/components/glow/OpenGroupForm";
 import { OfflineBar } from "@/src/components/offline/OfflineBar";
+import { WaitingNotice } from "@/src/components/offline/WaitingNotice";
 import {
   browserStorage,
   pruneVisitedGroups,
@@ -15,6 +16,8 @@ import {
 } from "@/src/lib/glow/viewer";
 import { groupSummary, type GroupSummary } from "@/src/lib/glow/groupSummary";
 import { groupPath } from "@/src/lib/groupLink";
+import { confirmSent, hasSent, loadWaiting, onSent } from "@/src/lib/offline/outbox";
+import { withWaiting } from "@/src/lib/offline/waiting";
 import { reportReached } from "@/src/lib/offline/connection";
 import { fetchGroup, keepOnlyGroups, saveGroup, savedGroups } from "@/src/lib/offline/savedGroups";
 import { getVisitedGroups, groupIdForWords } from "./actions";
@@ -44,9 +47,14 @@ async function addInstalledFrom(storage: ReturnType<typeof browserStorage>): Pro
 
 /** What the saved copies say, to show at once and when there is no connection. */
 async function summariesFromCopies(storage: ReturnType<typeof browserStorage>) {
-  const copies = await savedGroups(readVisitedGroups(storage)).catch(() => []);
+  const [copies, waiting] = await Promise.all([
+    savedGroups(readVisitedGroups(storage)).catch(() => []),
+    loadWaiting().catch(() => [])
+  ]);
   return {
-    summaries: copies.map((copy) => groupSummary(copy.bundle, readStoredViewer(storage, copy.id))),
+    summaries: copies.map((copy) =>
+      groupSummary(withWaiting(copy.bundle, waiting).group, readStoredViewer(storage, copy.id))
+    ),
     // The oldest, so that "saved at" is true of every row.
     asOf: copies.length > 0 ? Math.min(...copies.map((copy) => copy.savedAt)) : null
   };
@@ -58,9 +66,12 @@ async function updateCopies(summaries: GroupSummary[]): Promise<void> {
   await keepOnlyGroups(ids);
   const saved = new Map((await savedGroups(ids)).map((copy) => [copy.id, copy.bundle.ledger.revision]));
   for (const { id, revision } of summaries) {
-    if (saved.get(id) === revision) continue;
+    if (saved.get(id) === revision && !hasSent(id)) continue;
+    const askedAt = Date.now();
     const bundle = await fetchGroup(id);
-    if (bundle) await saveGroup(bundle);
+    if (!bundle) continue;
+    await saveGroup(bundle);
+    confirmSent(bundle, askedAt);
   }
 }
 
@@ -120,7 +131,9 @@ export default function GroupsPage() {
     };
     document.addEventListener("visibilitychange", again);
     window.addEventListener("online", again);
+    const stop = onSent(again); // the totals just changed
     return () => {
+      stop();
       document.removeEventListener("visibilitychange", again);
       window.removeEventListener("online", again);
     };
@@ -150,6 +163,7 @@ export default function GroupsPage() {
       </div>
 
       <OfflineBar asOf={asOf} className="px-4 pt-4 empty:hidden" />
+      <WaitingNotice className="flex flex-col gap-2 px-4 pt-4 empty:hidden" />
       <main className="mx-4 mt-4 flex flex-col rounded-card bg-surface px-3.5 shadow-card">
         {failed ? (
           <div role="alert" className="flex flex-col items-center gap-1 px-4 py-8 text-center">

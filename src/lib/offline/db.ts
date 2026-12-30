@@ -7,9 +7,9 @@
 // that as "nothing is saved": the page still works online.
 
 const DB_NAME = "potluck";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
-export type StoreName = "groups";
+export type StoreName = "groups" | "outbox";
 
 let opening: Promise<IDBDatabase> | null = null;
 
@@ -22,6 +22,7 @@ function open(): Promise<IDBDatabase> {
         // src/offline/service-worker.js reads this store and index too.
         db.createObjectStore("groups", { keyPath: "id" }).createIndex("letters", "letters");
       }
+      if (event.oldVersion < 2) db.createObjectStore("outbox", { keyPath: "id" });
     };
     request.onsuccess = () => {
       const db = request.result;

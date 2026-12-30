@@ -5,6 +5,7 @@
 //   /g/[slug]   rows just read by the server
 //   /offline    rows saved in the browser (SavedGroupPage)
 
+import { useEffect, useMemo } from "react";
 import GroupFrame from "@/src/app/g/[slug]/GroupFrame";
 import { ActivityToolbar } from "@/src/components/glow/ActivityToolbar";
 import { BalancesTab } from "@/src/components/glow/BalancesTab";
@@ -17,10 +18,17 @@ import { RightPanel } from "@/src/components/glow/RightPanel";
 import { ShareOfSpendCard } from "@/src/components/glow/ShareOfSpendCard";
 import { ToastProvider } from "@/src/components/glow/ToastProvider";
 import { ViewerProvider } from "@/src/components/glow/ViewerProvider";
+import { useOffline } from "@/src/lib/offline/connection";
+import { confirmSent, useSent, useWaiting } from "@/src/lib/offline/outbox";
+import { withWaiting } from "@/src/lib/offline/waiting";
 import type { LedgerBundle } from "@/src/lib/server/ledgers";
 import type { LiveChannel } from "@/src/lib/server/live";
 import { GroupRefreshProvider, useGroupRows } from "./GroupRefresh";
 import { OfflineBar } from "./OfflineBar";
+import { WaitingNotice } from "./WaitingNotice";
+
+/** Several entries often send one after another; load the group once for all of them. */
+const SETTLE_MS = 400;
 
 export type GroupViewProps = {
   group: LedgerBundle;
@@ -30,9 +38,30 @@ export type GroupViewProps = {
 };
 
 export function GroupView({ group: given, channel, savedAt = null }: GroupViewProps) {
-  const { group, asOf, refresh, stillRight } = useGroupRows(given, savedAt);
-  const { ledger, users, expenses, splits, payments } = group;
+  const { group, askedAt, asOf, refresh, stillRight } = useGroupRows(given, savedAt);
+  const { ledger } = group;
+  const waiting = useWaiting();
+  const sent = useSent();
+  // What's drawn: the server's rows and the ones added here since.
+  const { users, expenses, splits, payments } = useMemo(
+    () => withWaiting(group, [...waiting, ...sent]).group,
+    [group, waiting, sent]
+  );
+  const waitingIds = useMemo(() => withWaiting(group, waiting).waitingIds, [group, waiting]);
   const currency = ledger.base_currency || "CAD";
+
+  // Load the rows that have what was just sent. If that fails, `offline` turns
+  // true, and this tries again once it is false.
+  const offline = useOffline();
+  const sentIds = sent.filter((e) => e.ledgerId === ledger.id).map((e) => e.id).join();
+  useEffect(() => {
+    if (!sentIds || offline) return;
+    const timer = window.setTimeout(refresh, SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [sentIds, offline, refresh]);
+  useEffect(() => {
+    if (sentIds) confirmSent(group, askedAt);
+  }, [sentIds, group, askedAt]);
 
   return (
     <GroupRefreshProvider value={refresh}>
@@ -43,6 +72,7 @@ export function GroupView({ group: given, channel, savedAt = null }: GroupViewPr
         expenses={expenses}
         splits={splits}
         payments={payments}
+        waitingIds={waitingIds}
       >
         <LiveUpdates
           ledgerId={ledger.id}
@@ -59,7 +89,12 @@ export function GroupView({ group: given, channel, savedAt = null }: GroupViewPr
               emoji={ledger.emoji || "🍲"}
               baseCurrency={currency}
               users={users}
-              notice={<OfflineBar asOf={asOf} className="px-4 pb-3 empty:hidden sm:px-6" />}
+              notice={
+                <>
+                  <OfflineBar asOf={asOf} className="px-4 pb-3 empty:hidden sm:px-6" />
+                  <WaitingNotice ledgerId={ledger.id} className="flex flex-col gap-2 px-4 pb-3 empty:hidden sm:px-6" />
+                </>
+              }
               summary={
                 <>
                   <FilteredHero />

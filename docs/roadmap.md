@@ -15,17 +15,19 @@ What is built is in [features.md](./features.md); what is broken is in
 | – | **Buy a domain** (section 8) | Tiny | Do it before 5 at the latest |
 | 5 | Email accounts and claiming | Large | 1, and a domain |
 | 6 | Households: reset link, recurring expenses | Medium | 2, and 5 for access control |
+| – | Installing it, and offline reading and adding on the web: **built** (section 6) | Medium | – |
 | 7 | iPhone app with offline | Large | A versioned API (from 4); better with 5 |
 
 Decided by the owner on 2026-12-28: the rate limits below; claiming a name
 doesn't lock it, and names stay unique within a group; email first, phone later, for Canada
 and the US; iPhone only, no Android for now; links made of words.
 
-**One shared piece of groundwork.** Every write today is a Next.js server
-action. Those only suit our own web page: an MCP server and an iPhone app need
-a stable HTTP API. When the first of those starts, move the body of each action
-into a plain function under `src/lib/server/`. The actions, `/api/v1/*` and the
-MCP server can then all call the same code, with the same checks and limits.
+**One shared piece of groundwork, partly done.** Next.js server actions only suit
+our own web page: an MCP server and an iPhone app need a stable HTTP API. Adding an
+expense or payment and reading a group now have one (`/api/v1/groups/<id>`), with
+the code in `src/lib/server/writes.ts`. Edits, deletes and member changes are still
+server actions. When the MCP server or the app starts, move those the same way, so
+that all of them call the same code with the same checks and limits.
 
 ## What people dislike about the other apps
 
@@ -119,7 +121,7 @@ hits the wall within seconds.
 ## 2. Live updates
 
 **Built.** [features.md](./features.md) §8 describes it as it is; this is the
-reasoning. Potluck is still not offline: saving needs a connection. "Live" and "offline"
+reasoning. "Live" and "offline"
 solve different problems, and Potluck should have both: live for people looking
 at the same group at once, offline for no signal.
 
@@ -297,9 +299,13 @@ expected answers, so the Swift code can be tested against the same file.
 
 ### Offline
 
-**On the web:** make the site installable, let recently opened groups be read
-offline, and stop there. Safari has no dependable way to send saved changes in the
-background, and may clear its storage.
+**On the web: built.** The site can be installed, groups can be read offline, and
+new expenses and payments can be added offline ([features.md](./features.md)
+§10–12). The first plan was to stop at reading, because Safari can't send
+changes in the background and may clear its storage. Adding was included after all:
+it can't conflict with anybody else's change, and losing signal at a restaurant
+is the case that matters most. Both limits still hold, so the page says when
+an entry is only on this device. Editing and deleting offline wait for the app.
 
 **In the app:** full offline.
 
@@ -307,10 +313,10 @@ background, and may clear its storage.
 - Changes are saved immediately, marked "waiting to send", and sent in order when
   there is signal.
 - The phone picks each new expense's id, so sending twice can't create two.
-  `restore_expense()` already works this way.
+  `/api/v1/groups/<id>/expenses` already works this way.
 - **Two people edit the same expense:** the second one is asked which to keep.
-  Never merge amounts silently. This needs a version number on expenses and
-  payments, which they don't have.
+  Never merge amounts silently. Expenses and payments have a version number,
+  which the web app uses for this.
 - **Deletes** need to be remembered rather than erased, or a phone that was
   offline would bring them back.
 - **Foreign expenses** use the last known rate, marked as an estimate, and get

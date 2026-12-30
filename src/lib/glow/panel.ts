@@ -124,7 +124,7 @@ export type PanelAction =
   | { type: "members" } // Manage members (T30)
   | { type: "edit" } // Edit, E (only from details)
   | { type: "close" } // Esc, close button, scrim, swipe down
-  | { type: "saved"; id: string; another?: boolean } // a save finished
+  | { type: "saved"; id: string; another?: boolean; waiting?: boolean } // a save finished; waiting: only on this device so far
   | { type: "deleted" };
 
 /**
@@ -216,6 +216,7 @@ export function toastFor(
   isPayment: boolean
 ): string | null {
   if (action.type === "saved") {
+    if (action.waiting) return "Saved here. It'll send when you're back online.";
     if (state.kind === "add") return "Expense added";
     if (state.kind === "pay") return "Payment added";
     if (state.kind === "edit") return "Changes saved";

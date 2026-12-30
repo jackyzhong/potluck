@@ -102,10 +102,26 @@ lines serves one generic page, which reads them.
 - **What it costs:** a bad service worker could leave people on an old version.
   The network always goes first, and one setting switches it off for everybody.
 
+### 9. New entries go through one route, with an id made on the device
+
+A phone that loses signal can't tell whether its expense arrived, so it has to
+send it again, and that must not add a second one. The browser therefore makes the
+id, and saving an id the server already has does nothing. Every new expense and
+payment goes this way, online or not, so the offline path isn't a rarely used
+special case.
+
+- **Alternative:** keep the server actions and add a queue beside them. An action
+  belongs to one build of the site, so an entry kept through a new release could
+  fail to send. A plain HTTP address stays the same, and the iPhone app can use it.
+- **Alternative:** edits and deletes offline too. Those can conflict, and each
+  conflict needs a person to choose. Adding can't conflict.
+- **What it costs:** an entry can wait on one device without the group knowing,
+  so the page says so wherever it appears.
+
 ## What it doesn't do yet
 
 - Accounts, so moving to a new phone means finding the link again.
-- Saving changes offline.
+- Editing or deleting without a connection. Adding works.
 - Automated tests for the React components, server actions and database functions.
   Those were checked with scripts against a real database.
 - The open list is in [KNOWN-ISSUES.md](./KNOWN-ISSUES.md).
