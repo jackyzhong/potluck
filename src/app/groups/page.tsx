@@ -2,15 +2,38 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { InstallHint } from "@/src/components/glow/InstallHint";
 import { Money } from "@/src/components/glow/Money";
+import { OpenGroupForm } from "@/src/components/glow/OpenGroupForm";
 import {
   browserStorage,
   pruneVisitedGroups,
   readStoredViewer,
-  readVisitedGroups
+  readVisitedGroups,
+  recordVisitedGroup
 } from "@/src/lib/glow/viewer";
 import { groupPath } from "@/src/lib/groupLink";
-import { getVisitedGroups, type VisitedGroupSummary } from "./actions";
+import { getVisitedGroups, groupIdForWords, type VisitedGroupSummary } from "./actions";
+
+const INSTALLED_FROM_KEY = "potluck:installed-from";
+
+/**
+ * The installed app opens this page with the words of the group it was installed
+ * from (see the group's app.webmanifest). Add that group the first time only:
+ * the address is the same on every launch.
+ */
+async function addInstalledFrom(storage: ReturnType<typeof browserStorage>): Promise<void> {
+  const words = new URLSearchParams(window.location.search).get("open");
+  if (!words || !storage) return;
+  try {
+    if (storage.getItem(INSTALLED_FROM_KEY) === words) return;
+    const id = await groupIdForWords(words);
+    if (id && !readVisitedGroups(storage).includes(id)) recordVisitedGroup(storage, id);
+    storage.setItem(INSTALLED_FROM_KEY, words);
+  } catch {
+    // No connection, or storage is blocked. The next launch tries again.
+  }
+}
 
 export default function GroupsPage() {
   const [groups, setGroups] = useState<VisitedGroupSummary[] | null>(null);
@@ -19,35 +42,25 @@ export default function GroupsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const storage = browserStorage();
-    const ids = readVisitedGroups(storage);
-    if (ids.length === 0) {
-      Promise.resolve().then(() => {
-        if (!cancelled) setGroups([]);
-      });
-      return () => {
-        cancelled = true;
-      };
+    async function load() {
+      const storage = browserStorage();
+      await addInstalledFrom(storage);
+      const entries = readVisitedGroups(storage).map((ledgerId) => ({
+        ledgerId,
+        viewerId: readStoredViewer(storage, ledgerId)
+      }));
+      const summaries = entries.length === 0 ? [] : await getVisitedGroups(entries);
+      if (cancelled) return;
+      pruneVisitedGroups(
+        storage,
+        summaries.map((s) => s.id)
+      );
+      setGroups(summaries);
     }
-
-    const entries = ids.map((ledgerId) => ({
-      ledgerId,
-      viewerId: readStoredViewer(storage, ledgerId)
-    }));
-
-    void getVisitedGroups(entries)
-      .then((summaries) => {
-        if (cancelled) return;
-        pruneVisitedGroups(
-          browserStorage(),
-          summaries.map((s) => s.id)
-        );
-        setGroups(summaries);
-      })
-      .catch(() => {
-        // Keep the saved list as it is; it's the only copy on this device.
-        if (!cancelled) setFailed(true);
-      });
+    load().catch(() => {
+      // Keep the saved list as it is; it's the only copy on this device.
+      if (!cancelled) setFailed(true);
+    });
 
     return () => {
       cancelled = true;
@@ -118,7 +131,7 @@ export default function GroupsPage() {
           <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
             <span className="font-bold text-text">No groups on this device yet</span>
             <span className="text-[length:var(--text-meta)] text-text-muted">
-              Create a group below or open a link somebody shared with you.
+              Create a group, or open one with the link somebody shared with you.
             </span>
           </div>
         ) : (
@@ -165,8 +178,11 @@ export default function GroupsPage() {
       </main>
 
       <p className="mx-5 mt-3 text-[length:var(--text-meta)] text-text-muted">
-        This list lives in this browser only. To open a group somewhere else, use its link.
+        This list lives on this device only. To open a group somewhere else, use its link.
       </p>
+
+      <OpenGroupForm />
+      <InstallHint hasGroups={groups !== null && groups.length > 0} />
 
       <div className="mt-auto flex px-4 pb-5 pt-3">
         <Link

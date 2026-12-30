@@ -19,8 +19,14 @@ import { BalancesTab } from "@/src/components/glow/BalancesTab";
 import { LiveUpdates } from "@/src/components/glow/LiveUpdates";
 import { ToastProvider } from "@/src/components/glow/ToastProvider";
 
-// The link is the group's only password, so keep it out of search engines.
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: PageProps<"/g/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  return {
+    // The link is the group's only password, so keep it out of search engines.
+    robots: { index: false, follow: false },
+    manifest: linkLetters(slug) ? `/g/${encodeURIComponent(slug)}/app.webmanifest` : undefined
+  };
+}
 
 export default async function LedgerPage({ params, searchParams }: PageProps<"/g/[slug]">) {
   const { slug: typed } = await params;

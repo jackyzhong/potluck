@@ -366,3 +366,27 @@ Nothing is saved until the person checks it and presses Save.
 The prompt builder and fragment parser live in `src/lib/glow/aiLink.ts` (pure);
 the page listener is `src/components/glow/useAiLinkPrefill.ts` and the button
 is `src/components/glow/CopyForAi.tsx`.
+
+## 10. Feature: Installed app
+
+Potluck can be put on a phone's Home Screen, where it opens full screen with its
+own icon. There is nothing to download from a store.
+
+- **iPhone:** open a group in Safari, tap Share, then Add to Home Screen. The
+  "Your groups" page says so, until it is dismissed.
+- **Android and desktop Chrome** offer it themselves.
+
+**Its list of groups starts separately.** iPhone keeps an installed app's storage
+apart from Safari's, so the app can't see the groups or the "which one are you"
+choice made there. Two things make up for it:
+
+- Installing from a group's page brings that group along. Each group has its own
+  manifest (`/g/<words>/app.webmanifest`), whose start address carries the words.
+- "Open another group" on the "Your groups" page takes four words or a whole link.
+  It is also needed because a link tapped in a chat opens Safari, not the app.
+
+The icon is drawn in `public/icons/icon.svg`; `node scripts/make-icons.mjs`
+makes the sizes from it.
+
+**An installed app belongs to its web address.** If Potluck moves to a domain of
+its own, people have to install it again ([roadmap.md](./roadmap.md) §8).

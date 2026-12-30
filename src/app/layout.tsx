@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { themeInitScript } from "@/src/lib/theme";
 import "./globals.css";
@@ -12,6 +12,15 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "Potluck | Split the bill. Zero friction.",
   description: "The account-less, ad-free way to track group expenses.",
+  appleWebApp: { capable: true, title: "Potluck", statusBarStyle: "default" },
+};
+
+// The colour around the page, where the browser or phone draws it: --bg.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F7F7FA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0F0F1A" },
+  ],
 };
 
 export default function RootLayout({

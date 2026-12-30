@@ -27,6 +27,28 @@ export function linkLetters(segment: string): string | null {
   return letters.length >= 12 && letters.length <= 32 ? letters : null;
 }
 
+/**
+ * Where to go for whatever someone typed or pasted into "Open a group": the
+ * words however they are written, or a whole link, old or new. Null when it
+ * can't be either.
+ */
+export function pathFromTyped(text: string): string | null {
+  const typed = text.trim();
+  const old = /\/ledger\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(typed);
+  if (old) return `/ledger/${old[1].toLowerCase()}`;
+  const link = /\/g\/([^/?#\s]+)/.exec(typed);
+  const words = link ? link[1] : typed;
+  if (!linkLetters(words)) return null;
+  // Tidied up so that a link typed by hand usually matches the real one exactly.
+  let plain = words;
+  try {
+    plain = decodeURIComponent(words);
+  } catch {
+    // linkLetters has already accepted it as it is.
+  }
+  return groupPath(plain.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, ""));
+}
+
 /** The query string to carry along when forwarding to another path. */
 export function carryQuery(params: Record<string, string | string[] | undefined>): string {
   const query = new URLSearchParams();

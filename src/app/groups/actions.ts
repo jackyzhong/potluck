@@ -3,7 +3,8 @@
 import { homeGroupData } from "@/src/lib/glow/conversion";
 import { memberTotals } from "@/src/lib/glow/ledger";
 import { buildMemberOrder } from "@/src/lib/glow/viewer";
-import { loadLedgers } from "@/src/lib/server/ledgers";
+import { linkLetters } from "@/src/lib/groupLink";
+import { loadLedgers, openLedger } from "@/src/lib/server/ledgers";
 import { isUuid } from "@/src/lib/validation";
 
 export type VisitedGroupInput = {
@@ -86,4 +87,13 @@ export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSu
   }
 
   return out;
+}
+
+/**
+ * The id of the group with these words, or null when there isn't one (or this
+ * visitor has tried too many wrong ones). Throws when the read fails.
+ */
+export async function groupIdForWords(words: unknown): Promise<string | null> {
+  const letters = typeof words === "string" ? linkLetters(words) : null;
+  return letters ? ((await openLedger(letters)).group?.ledger.id ?? null) : null;
 }

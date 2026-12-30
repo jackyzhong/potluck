@@ -340,10 +340,12 @@ granting access too.
 
 ## 8. A domain
 
-Potluck doesn't have one yet. Nothing needs it today, but these do:
+Potluck doesn't have one yet. These need it:
 
 - **Email sign-in** (section 4). Codes have to be sent from a domain we own.
 - **The iPhone app** (section 6). Links open the app only from a domain set up for it.
+- **The installed web app** (features.md §10). It belongs to the address it was
+  installed from, so moving means installing it again.
 - **Links people keep.** Moving to a domain later means the current address has to
   go on forwarding for as long as anyone has an old link.
 
