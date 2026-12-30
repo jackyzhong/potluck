@@ -1,8 +1,6 @@
 "use server";
 
-import { homeGroupData } from "@/src/lib/glow/conversion";
-import { memberTotals } from "@/src/lib/glow/ledger";
-import { buildMemberOrder } from "@/src/lib/glow/viewer";
+import { groupSummary, type GroupSummary } from "@/src/lib/glow/groupSummary";
 import { linkLetters } from "@/src/lib/groupLink";
 import { loadLedgers, openLedger } from "@/src/lib/server/ledgers";
 import { isUuid } from "@/src/lib/validation";
@@ -10,17 +8,6 @@ import { isUuid } from "@/src/lib/validation";
 export type VisitedGroupInput = {
   ledgerId: string;
   viewerId: string | null;
-};
-
-export type VisitedGroupSummary = {
-  id: string;
-  slug: string;
-  title: string;
-  emoji: string;
-  baseCurrency: string;
-  memberCount: number;
-  viewerName: string | null;
-  viewerNetCents: number | null;
 };
 
 const MAX_GROUPS = 50;
@@ -31,7 +18,7 @@ const MAX_GROUPS = 50;
  * ledgers are omitted so the client can prune them. Throws when the read
  * fails, because an empty answer would make the client forget every group.
  */
-export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSummary[]> {
+export async function getVisitedGroups(entries: unknown): Promise<GroupSummary[]> {
   if (!Array.isArray(entries)) return [];
 
   const clean: VisitedGroupInput[] = [];
@@ -52,41 +39,10 @@ export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSu
   const bundles = await loadLedgers(clean.map((c) => c.ledgerId));
   const byId = new Map(bundles.map((b) => [b.ledger.id, b]));
 
-  const out: VisitedGroupSummary[] = [];
-  for (const req of clean) {
-    const bundle = byId.get(req.ledgerId);
-    if (!bundle) continue;
-    const { ledger, users: members, expenses, splits, payments } = bundle;
-    const activeMembers = members.filter((m) => !m.archived_at);
-    const viewer = req.viewerId ? activeMembers.find((m) => m.id === req.viewerId) ?? null : null;
-
-    let viewerNetCents: number | null = null;
-    if (viewer) {
-      const totals = memberTotals(
-        homeGroupData({
-          homeCurrency: ledger.base_currency || "CAD",
-          memberOrder: buildMemberOrder(members),
-          expenses,
-          splits,
-          payments
-        })
-      );
-      viewerNetCents = totals[viewer.id]?.net ?? 0;
-    }
-
-    out.push({
-      id: ledger.id,
-      slug: ledger.slug,
-      title: ledger.title,
-      emoji: ledger.emoji || "🍲",
-      baseCurrency: ledger.base_currency || "CAD",
-      memberCount: activeMembers.length,
-      viewerName: viewer?.name ?? null,
-      viewerNetCents
-    });
-  }
-
-  return out;
+  return clean.flatMap(({ ledgerId, viewerId }) => {
+    const bundle = byId.get(ledgerId);
+    return bundle ? [groupSummary(bundle, viewerId)] : [];
+  });
 }
 
 /**

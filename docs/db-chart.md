@@ -172,6 +172,8 @@ So access control lives in those actions, not in policies:
   row id from another ledger does nothing.
 - **Every argument is untrusted.** Actions are reachable by a direct POST, so
   each one parses its input with `src/lib/validation.ts` before using it.
+- **`GET /api/v1/groups/<id>`** returns a whole group as JSON, for pages running
+  from a saved copy. The id is the credential there too.
 - **Groups are read by `load_ledgers()`**, which takes a list of ledger ids and
   returns each one with its members, expenses, splits and payments as a single
   JSON value. Read groups through it (`src/lib/server/ledgers.ts`), not with

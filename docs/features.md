@@ -319,14 +319,15 @@ How a change reaches another page:
 2. After replying, the server sends an empty "changed" message over Supabase
    Realtime (`src/lib/server/live.ts`).
 3. Every open page (`LiveUpdates.tsx`) asks `GET /api/revision` for the number,
-   and reloads its data only when it is higher than the one on screen.
+   and loads the group's rows again (`GET /api/v1/groups/<id>`) only when it is
+   higher than the one on screen.
 
 * **The message carries nothing.** Browsers still can't read the database, and a
   faked message only causes one small check. The channel is named with a keyed
   hash, because the group's id is what lets someone edit it.
-* **Why check before reloading:** when a reload fails (no signal, database down),
-  Next replaces the page, and a half-typed expense goes with it. The check fails
-  harmlessly instead.
+* **Why the rows come as JSON:** Next.js's own refresh loads the whole page again
+  when it fails (no signal, a slow line), and a half-typed expense goes with it.
+  When this fails, the page stays as it is and looks again later.
 * **Without messages:** pages also look when you come back to the tab or back
   online, and once a minute while messages aren't getting through.
 * **Hidden tabs** disconnect after 30 seconds, because the free plan allows 200
@@ -390,3 +391,37 @@ makes the sizes from it.
 
 **An installed app belongs to its web address.** If Potluck moves to a domain of
 its own, people have to install it again ([roadmap.md](./roadmap.md) §8).
+
+## 11. Feature: Reading offline
+
+Every group on the "Your groups" list can be opened without a connection, with
+its balances, breakdowns and details. A line at the top says "No connection" and
+when the copy was saved. It catches up by itself once the server answers.
+
+**What is kept in the browser**
+
+| What | Where | When it's used |
+| :--- | :--- | :--- |
+| Two pages (`/offline`, `/groups`) and their scripts, styles and fonts | Cache storage, by the service worker | When a page can't be loaded |
+| Each group's rows, as the server sent them | IndexedDB (`src/lib/offline/`) | By `/offline` and the group list |
+
+Balances aren't stored. The browser works them out from the rows, as it does online.
+
+**When a saved copy is shown.** The network always goes first. The saved copy is
+used when the request fails, or when it has taken 3 seconds: a phone with one bar
+often doesn't fail, it just hangs. `/offline` is shown *at the group's own
+address*, so reloading tries the real page again.
+
+**Keeping it fresh.** A group is saved whenever its page opens or updates. Opening
+"Your groups" also downloads the ones that have changed since they were saved,
+found by comparing revision numbers.
+
+**New versions.** Each build gives the service worker a new cache name, so
+browsers download that build's files and delete the old ones. Files download
+completely or not at all.
+
+**Turning it off.** Build with `OFFLINE_OFF=1` and each browser deletes its saved
+pages and goes back to plain web pages the next time it opens Potluck.
+
+It is off under `npm run dev`. To try it: `npm run build && npm start`, open a
+group, then stop the server and reload.

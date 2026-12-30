@@ -6,18 +6,7 @@ import { slowDownMessage } from "@/src/lib/rateLimit";
 import { liveChannel } from "@/src/lib/server/live";
 import { openLedger } from "@/src/lib/server/ledgers";
 import { StatusCardPage } from "@/src/components/glow/StatusCardPage";
-import GroupFrame from "./GroupFrame";
-import { ViewerProvider } from "@/src/components/glow/ViewerProvider";
-import { LedgerList } from "@/src/components/glow/LedgerList";
-import { LedgerTable } from "@/src/components/glow/LedgerTable";
-import { FilteredHero } from "@/src/components/glow/FilteredHero";
-import { FilterProvider } from "@/src/components/glow/FilterProvider";
-import { ActivityToolbar } from "@/src/components/glow/ActivityToolbar";
-import { ShareOfSpendCard } from "@/src/components/glow/ShareOfSpendCard";
-import { RightPanel } from "@/src/components/glow/RightPanel";
-import { BalancesTab } from "@/src/components/glow/BalancesTab";
-import { LiveUpdates } from "@/src/components/glow/LiveUpdates";
-import { ToastProvider } from "@/src/components/glow/ToastProvider";
+import { GroupView } from "@/src/components/offline/GroupView";
 
 export async function generateMetadata({ params }: PageProps<"/g/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -45,56 +34,6 @@ export default async function LedgerPage({ params, searchParams }: PageProps<"/g
   }
   if (!group) notFound();
   if (typed !== group.ledger.slug) redirect(`${groupPath(group.ledger.slug)}${carryQuery(await searchParams)}`);
-  const { ledger, users, expenses, splits, payments } = group;
 
-  const baseCurrency = ledger.base_currency || "CAD";
-
-  return (
-    <ViewerProvider
-      ledgerId={ledger.id}
-      currency={baseCurrency}
-      users={users}
-      expenses={expenses}
-      splits={splits}
-      payments={payments}
-    >
-      {/* T07 built the frame. Each slot below is filled by a later task; until
-          then it holds today's content, narrowed so it stays readable. */}
-      <LiveUpdates ledgerId={ledger.id} revision={ledger.revision} channel={liveChannel(ledger.id)} />
-      <ToastProvider>
-      <FilterProvider>
-      <GroupFrame
-        slug={ledger.slug}
-        title={ledger.title}
-        emoji={ledger.emoji || "🍲"}
-        baseCurrency={baseCurrency}
-        users={users}
-        // toolbar: T10 · panel: T11 · summary: T08 · ledger: T09
-        summary={
-          <>
-            <FilteredHero />
-            <ShareOfSpendCard />
-          </>
-        }
-        panel={<RightPanel />}
-        // ledger: T09. Both layouts are in the DOM; CSS shows one (phone below 640px).
-        ledger={
-          <>
-            <div className="max-sm:hidden">
-              <LedgerTable />
-            </div>
-            <div className="sm:hidden">
-              <LedgerList />
-            </div>
-          </>
-        }
-        // toolbar: T10. Hidden below 640px by the frame (D20).
-        toolbar={<ActivityToolbar />}
-        // balances: T16. The tab mounts its own right panel (Mark paid, expense details).
-        balances={<BalancesTab ledgerId={ledger.id} simplified={ledger.simplify_debts ?? true} />}
-      />
-      </FilterProvider>
-      </ToastProvider>
-    </ViewerProvider>
-  );
+  return <GroupView group={group} channel={liveChannel(group.ledger.id)} />;
 }

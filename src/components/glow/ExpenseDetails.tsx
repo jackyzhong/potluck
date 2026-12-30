@@ -8,7 +8,7 @@
 //   Delete     asks inline first (D14), then deleteExpense, with an Undo toast (D26)
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deleteExpense, restoreExpense } from "@/src/app/g/[slug]/actions";
 import { conversionNote, storedConversion } from "@/src/lib/glow/conversion";
 import { dayString } from "@/src/lib/glow/composer";
@@ -47,7 +47,7 @@ export function ExpenseDetails({ id }: { id: string }) {
   const hydrated = useHydrated();
   const { viewerId, members } = useViewer();
   const nav = usePanelNav();
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -108,13 +108,13 @@ export function ExpenseDetails({ id }: { id: string }) {
           return;
         }
         registerUndoDelete(expense.id, () =>
-          runUndo(toast, () => restoreExpense(expense.ledger_id, expense.id, snapshot), () => router.refresh())
+          runUndo(toast, () => restoreExpense(expense.ledger_id, expense.id, snapshot), refresh)
         );
         // The panel empties once the refreshed rows arrive (the effect above).
         // Rewriting the URL while the refresh is in flight made Next drop it,
         // which left the deleted row on screen.
         setDeleted(true);
-        router.refresh();
+        await refresh();
       } catch {
         setError("Couldn't delete this expense. Check your connection and try again.");
       }

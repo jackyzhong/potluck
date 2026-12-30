@@ -66,6 +66,9 @@ The `/groups` list and each "which one are you" choice live only in
 without a visit to the site ([WebKit](https://webkit.org/tracking-prevention/)).
 Not reproduced on a device.
 
+An installed copy (features.md §10) appears to be treated separately, and keeps
+its own list. Also not reproduced on a device.
+
 **Next step:** keep the same list in a cookie set by the server, which that rule
 does not cover. Accounts ([roadmap.md](./roadmap.md) §4) are the full fix.
 
