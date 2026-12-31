@@ -346,7 +346,7 @@ export default function Home() {
               <Avatar name="Jacky" slot={1} size={36} />
               <span className="flex flex-col">
                 <span className="font-bold">Jacky</span>
-                <span className="text-[13px] text-text-muted">Creator · CS student at UBC.</span>
+                <span className="text-[13px] text-text-muted">Founder · UBC Computer Science Student</span>
               </span>
             </div>
           </div>
