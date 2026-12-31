@@ -119,6 +119,15 @@ until the browser gives up. What was typed stays. Seen with a frozen server.
 
 **Next step:** move edits to `/api/v1`, as adding was.
 
+### 4.10 Long balances run past the card on very narrow phones · Confirmed
+
+At 320px wide, a balance of ₩1,040,090 crosses the right edge of the balance
+card. It fits at 390px. The number in `src/components/glow/BalanceHero.tsx`
+doesn't shrink enough for the width it has.
+
+**Next step:** the owner wants to go over text and spacing sizes on phones as a
+whole. Fix this as part of that, and check 320px with won, dong and yen.
+
 ## 5. Engineering & tooling
 
 ### 5.1 Test coverage stops at the balance math · Partly resolved
