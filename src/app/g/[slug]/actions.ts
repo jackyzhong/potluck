@@ -13,20 +13,23 @@
 // Each one also counts itself against the rate limits (src/lib/rateLimit.ts)
 // once its input is valid and before it touches the ledger.
 
-import type { StoredConversion } from "@/src/lib/glow/conversion";
+import { isCurrencyCode, isGroupCurrency, ratesToLookUp, type HomeRate } from "@/src/lib/glow/groupCurrency";
+import { currencyName } from "@/src/lib/glow/conversion";
+import { lookUpRate } from "@/src/lib/server/rates";
 import { db } from "@/src/lib/server/supabase";
 import {
   allMembers,
   conversionArgs,
   failed,
-  homeCurrencyOf,
+  groupCurrencyOf,
   insertExpense,
   insertPayment,
   paymentCurrencyProblem,
   peopleOn,
   rejected,
   resolveConversion,
-  startWrite
+  startWrite,
+  type Counted
 } from "@/src/lib/server/writes";
 import {
   isUuid,
@@ -197,15 +200,15 @@ export async function saveExpense(
   const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
 
-  let conversion: ActionResult<StoredConversion | null>;
+  let counted: ActionResult<Counted>;
   try {
-    const home = await homeCurrencyOf(ledgerId);
-    if (home === null) return rejected("This group no longer exists.");
-    conversion = await resolveConversion(ledgerId, expenseId, expense, home);
+    const group = await groupCurrencyOf(ledgerId);
+    if (group === null) return rejected("This group no longer exists.");
+    counted = await resolveConversion(ledgerId, expenseId, expense, group);
   } catch (error) {
     return failed("saveExpense conversion", error);
   }
-  if (!conversion.ok) return conversion;
+  if (!counted.ok) return counted;
 
   // One transaction, and the database re-checks ledger membership, the
   // expense's ledger, the creator's membership and the split total itself. See
@@ -221,7 +224,7 @@ export async function saveExpense(
     p_splits: expense.splits.map((s) => ({ user_id: s.userId, amount_cents: s.amountCents, weight: s.weight })),
     p_split_mode: expense.splitMode,
     p_created_by: expense.createdBy,
-    ...conversionArgs(conversion.data)
+    ...conversionArgs(counted.data)
   };
   const { data, error } =
     expectedVersion !== undefined
@@ -232,7 +235,7 @@ export async function saveExpense(
   if (error?.code === "P0002") return rejected("That expense no longer exists.");
   if (error?.code === "22023") return rejected("Everyone on an expense must be in this group.");
   if (error || typeof data !== "string") return failed("saveExpense", error);
-  return { ok: true, data: { id: data, baseCents: conversion.data?.baseCents ?? null } };
+  return { ok: true, data: { id: data, baseCents: counted.data.conversion?.baseCents ?? null } };
 }
 
 export async function deleteExpense(ledgerId: unknown, expenseId: unknown): Promise<ActionResult> {
@@ -268,20 +271,21 @@ export async function restoreExpense(
 
   // Undo puts back exactly what was there. No conversion on a foreign expense
   // means it was counting one for one, and it goes on doing that.
-  let conversion: ActionResult<StoredConversion | null> = { ok: true, data: null };
-  if (expense.conversion) {
-    if (expense.conversion.kind !== "stored") return rejected("Invalid request.");
-    try {
-      const home = await homeCurrencyOf(ledgerId);
-      if (home === null) return rejected("That group no longer exists.");
-      conversion = await resolveConversion(ledgerId, expenseId, expense, home);
-    } catch (error) {
-      return failed("restoreExpense conversion", error);
-    }
-    if (!conversion.ok) return conversion;
+  const { conversion, homeCurrency = null } = expense;
+  if (conversion && conversion.kind !== "stored") return rejected("Invalid request.");
+  try {
+    const group = await groupCurrencyOf(ledgerId);
+    if (group === null) return rejected("That group no longer exists.");
+    if (homeCurrency && !isGroupCurrency(group, homeCurrency)) return rejected("Invalid request.");
+    if (conversion && expense.currency === (homeCurrency ?? group.first)) return rejected("Invalid request.");
+  } catch (error) {
+    return failed("restoreExpense currency check", error);
   }
 
-  const { data, error } = await insertExpense(ledgerId, expenseId, expense, conversion.data);
+  const { data, error } = await insertExpense(ledgerId, expenseId, expense, {
+    conversion,
+    baseCurrency: homeCurrency
+  });
 
   if (error?.code === "P0002") return rejected("That group no longer exists.");
   if (error?.code === "22023") return rejected("Everyone on an expense must be in this group.");
@@ -405,4 +409,50 @@ export async function setSimplifyDebts(ledgerId: unknown, value: unknown): Promi
   if (error) return failed("setSimplifyDebts", error);
   if (!data?.length) return rejected("This group no longer exists.");
   return { ok: true, data: undefined };
+}
+
+/**
+ * Show the group's balances in another currency, for everyone. Nothing recorded
+ * is rewritten: see glow/groupCurrency.ts. `from` is what the page was showing,
+ * so that two people changing it at once can't undo each other unawares.
+ * `refresh` uses today's rate even if the group already has one.
+ */
+export async function setHomeCurrency(
+  ledgerId: unknown,
+  from: unknown,
+  to: unknown,
+  refresh: unknown
+): Promise<ActionResult> {
+  if (!isUuid(ledgerId) || !isCurrencyCode(from) || !isCurrencyCode(to) || typeof refresh !== "boolean") {
+    return rejected("Invalid request.");
+  }
+  if (from === to) return { ok: true, data: undefined };
+  const limited = await startWrite("write", ledgerId);
+  if (limited) return limited;
+
+  try {
+    const group = await groupCurrencyOf(ledgerId);
+    if (group === null) return rejected("This group no longer exists.");
+    const today = new Date().toISOString().slice(0, 10);
+    const found: Record<string, HomeRate> = {};
+    for (const code of ratesToLookUp(group, to, refresh)) {
+      const rate = await lookUpRate(group.first, code, today);
+      if (typeof rate === "string") {
+        return rejected(`Couldn't get today's rate for the ${currencyName(code)}. Try again in a minute.`);
+      }
+      found[code] = rate;
+    }
+    const { data, error } = await db.rpc("change_home_currency", {
+      p_ledger_id: ledgerId,
+      p_from: from,
+      p_to: to,
+      p_rates: found
+    });
+    if (error) return failed("setHomeCurrency", error);
+    return data === true
+      ? { ok: true, data: undefined }
+      : rejected("Someone else just changed this group's currency. Take another look first.");
+  } catch (error) {
+    return failed("setHomeCurrency", error);
+  }
 }

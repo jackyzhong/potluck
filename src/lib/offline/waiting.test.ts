@@ -101,6 +101,21 @@ test("a foreign expense counts as its estimate until it is sent", () => {
   assert.equal(owedToAda([entry]), 1500);
 });
 
+test("an entry added before the group changed its currency is read in the old one", () => {
+  const usd = {
+    ...group,
+    ledger: { ...group.ledger, base_currency: "USD", first_currency: "CAD", home_rates: { USD: { rate: 0.75, date: "2026-12-30" } } }
+  };
+  const plain = expense();
+  plain.input = { ...plain.input, homeCurrency: "CAD" };
+  assert.equal(owedToAda([plain], usd), 1500);
+
+  const typed = expense({ baseCents: 6000 });
+  typed.input = { ...typed.input, homeCurrency: "CAD", currency: "EUR", conversion: { kind: "manual", baseCents: 6000 } };
+  assert.equal(owedToAda([typed], usd), 2250, "CA$60 is US$45, and half of that");
+  assert.equal(owedToAda([payment()], usd), -375);
+});
+
 test("what the server's answers mean", () => {
   assert.deepEqual(readAnswer(200, { id: "e1", baseCents: 3000 }, null), { kind: "sent", baseCents: 3000 });
   assert.deepEqual(readAnswer(200, { id: "p1" }, null), { kind: "sent", baseCents: null });

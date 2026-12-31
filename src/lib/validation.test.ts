@@ -341,3 +341,14 @@ test("an expense in another currency says how it is converted", () => {
     assert.equal(conversion(bad), "refused", JSON.stringify(bad));
   }
 });
+
+test("homeCurrency is optional, and has to be a currency", () => {
+  const home = (homeCurrency: unknown) => {
+    const parsed = parseExpenseInput(expense({ homeCurrency }));
+    return parsed.ok ? parsed.value.homeCurrency : "refused";
+  };
+  assert.equal(home(undefined), null);
+  assert.equal(home("USD"), "USD");
+  assert.equal(home("usd"), "refused");
+  assert.equal(home("toString"), "refused");
+});

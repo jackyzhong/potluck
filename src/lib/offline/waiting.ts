@@ -14,7 +14,7 @@ export type NewExpense = {
   id: string;
   ledgerId: string;
   input: ExpenseInput;
-  /** What it counts as in the home currency for now, or null when it already is in it. */
+  /** What it counts as for now in the home currency the form was showing, or null when it already is in it. */
   baseCents: number | null;
 };
 
@@ -39,8 +39,10 @@ function people(entry: NewEntry): string[] {
   return [input.payerId, ...others];
 }
 
-function expenseRow({ id, ledgerId, input, baseCents }: NewExpense, homeCurrency: string): Expense {
+function expenseRow({ id, ledgerId, input, baseCents }: NewExpense, currentHome: string): Expense {
   const { conversion } = input;
+  // The group may have changed its currency since this was added.
+  const homeCurrency = input.homeCurrency ?? currentHome;
   const converted = baseCents !== null && conversion !== null;
   return {
     id,
@@ -53,6 +55,7 @@ function expenseRow({ id, ledgerId, input, baseCents }: NewExpense, homeCurrency
     exchange_rate: converted ? impliedRate(input.amountCents, baseCents, input.currency, homeCurrency) : null,
     rate_source: converted ? (conversion.kind === "manual" ? "manual" : "published") : null,
     rate_date: converted && conversion.kind === "published" ? conversion.day : null,
+    base_currency: homeCurrency,
     created_at: input.createdAt,
     version: 1,
     split_mode: input.splitMode,

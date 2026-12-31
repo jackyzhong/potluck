@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { WaitingDetails } from "@/src/components/offline/WaitingDetails";
 import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deleteExpense, restoreExpense } from "@/src/app/g/[slug]/actions";
-import { conversionNote, storedConversion } from "@/src/lib/glow/conversion";
+import { conversionInHome, conversionNote } from "@/src/lib/glow/conversion";
 import { dayString } from "@/src/lib/glow/composer";
 import { detailsModel, undoSnapshot, type RowTone } from "@/src/lib/glow/details";
 import { formatMoney } from "@/src/lib/glow/money";
@@ -44,7 +44,7 @@ function Pill({ children }: { children: React.ReactNode }) {
 }
 
 export function ExpenseDetails({ id }: { id: string }) {
-  const { data, stored, currency, slots, waitingIds } = useGlowData();
+  const { data, stored, currency, groupCurrency, slots, waitingIds } = useGlowData();
   const hydrated = useHydrated();
   const { viewerId, members } = useViewer();
   const nav = usePanelNav();
@@ -78,7 +78,7 @@ export function ExpenseDetails({ id }: { id: string }) {
   // The row can vanish under us (deleted elsewhere, or by us a moment ago).
   if (!expense || !entered) return null;
 
-  const conversion = storedConversion(entered);
+  const conversion = conversionInHome(entered, groupCurrency);
   const shares: Record<string, number> = {};
   for (const s of data.splits) {
     if (s.expense_id === id) shares[s.user_id] = (shares[s.user_id] ?? 0) + s.amount_cents;
@@ -234,7 +234,7 @@ export function ExpenseDetails({ id }: { id: string }) {
       ) : null}
 
       {waitingIds.has(id) ? (
-        <WaitingDetails id={id} estimated={conversion?.source === "published"} />
+        <WaitingDetails id={id} estimated={entered.rate_source === "published"} />
       ) : confirming ? (
         <ConfirmStrip
           title="Delete this expense?"

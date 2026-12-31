@@ -17,6 +17,7 @@ import {
   storedConversion,
   type StoredConversion
 } from "./conversion.ts";
+import { groupCurrency } from "./groupCurrency.ts";
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -99,7 +100,7 @@ const row = (over: Partial<Expense>): Expense => ({
 });
 const RATE = { base_amount_cents: 4431, exchange_rate: 0.0088629, rate_source: "published", rate_date: "2026-09-18" } as const;
 const group = (expenses: Expense[], splits: Split[], memberOrder = ["a", "b", "c"]) =>
-  homeGroupData({ homeCurrency: "CAD", memberOrder, expenses, splits, payments: [] });
+  homeGroupData({ currency: groupCurrency({ base_currency: "CAD" }), memberOrder, expenses, splits, payments: [] });
 
 test("homeGroupData turns a converted expense and its shares into home currency", () => {
   const splits = [

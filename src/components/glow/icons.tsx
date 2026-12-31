@@ -96,3 +96,12 @@ export function ChevronLeftIcon(props: { size?: number; className?: string }) {
     </Icon>
   );
 }
+
+export function CoinIcon(props: { size?: number; className?: string }) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M14.8 9.2A3 3 0 0 0 12 7.5c-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2a3 3 0 0 1-2.8-1.7M12 5.8v1.7M12 16.5v1.7" />
+    </Icon>
+  );
+}

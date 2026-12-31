@@ -1,11 +1,30 @@
 "use client";
 
+import { currencyName } from "@/src/lib/glow/conversion";
 import { formatMoney } from "@/src/lib/glow/money";
+import { ChevronDownIcon } from "./icons";
 import { Money } from "./Money";
+import { usePanelNav } from "./usePanel";
 import { useGlowData, useViewer } from "./ViewerProvider";
 
 const card =
   "flex min-w-0 flex-[1_1_280px] flex-col justify-center gap-2.5 rounded-card bg-surface px-4 py-3.5 shadow-card sm:gap-3 sm:rounded-hero sm:p-5";
+
+/** The total's currency, and the way to change it. */
+function CurrencyButton({ currency }: { currency: string }) {
+  const { openCurrency } = usePanelNav();
+  return (
+    <button
+      type="button"
+      aria-label={`Group currency: ${currencyName(currency)}. Change it`}
+      onClick={openCurrency}
+      className="relative ml-1 inline-flex h-6 cursor-pointer items-center gap-0.5 rounded-pill border-0 bg-surface-muted-2 pl-2 pr-1.5 text-[length:var(--text-small)] font-bold text-text after:absolute after:-inset-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      {currency}
+      <ChevronDownIcon size={14} />
+    </button>
+  );
+}
 
 /**
  * "So far" (D10): what the group has spent, the viewer's share of it, and how
@@ -35,7 +54,8 @@ export function ShareOfSpendCard() {
             So far
           </h2>
           <span className="text-[length:var(--text-meta)] tabular-nums text-text-muted">
-            Group spent <Money cents={totalGroupSpent} currency={currency} />
+            Group spent <Money cents={totalGroupSpent} currency={currency} />{" "}
+            <CurrencyButton currency={currency} />
           </span>
         </div>
         <div
@@ -60,7 +80,8 @@ export function ShareOfSpendCard() {
           So far
         </h2>
         <span className="text-[length:var(--text-meta)] tabular-nums text-text-muted">
-          Group spent <Money cents={groupSpentCents} currency={currency} />
+          Group spent <Money cents={groupSpentCents} currency={currency} />{" "}
+          <CurrencyButton currency={currency} />
         </span>
       </div>
       <div

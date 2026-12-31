@@ -56,6 +56,10 @@ group's currency. Balances never look a rate up, so they don't drift overnight.
 
 - **Alternative:** convert at today's rate on every view. Then a settled group
   would come unsettled by itself.
+- **Changing the group's currency** updates one row, not the expenses. The group
+  keeps one rate per currency it has used and works the rest out when drawn.
+  Rewriting every expense was rejected: each change would round again, so going
+  to USD and back would not return the original cents.
 
 ### 5. Some logic lives in the database
 

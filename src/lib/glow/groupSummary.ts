@@ -3,6 +3,7 @@
 
 import type { LedgerBundle } from "@/src/lib/server/ledgers";
 import { homeGroupData } from "./conversion.ts";
+import { groupCurrency } from "./groupCurrency.ts";
 import { memberTotals } from "./ledger.ts";
 import { buildMemberOrder } from "./viewer.ts";
 
@@ -22,12 +23,12 @@ export function groupSummary(bundle: LedgerBundle, viewerId: string | null): Gro
   const { ledger, users: members, expenses, splits, payments } = bundle;
   const activeMembers = members.filter((m) => !m.archived_at);
   const viewer = viewerId ? (activeMembers.find((m) => m.id === viewerId) ?? null) : null;
-  const baseCurrency = ledger.base_currency || "CAD";
+  const currency = groupCurrency(ledger);
 
   let viewerNetCents: number | null = null;
   if (viewer) {
     const totals = memberTotals(
-      homeGroupData({ homeCurrency: baseCurrency, memberOrder: buildMemberOrder(members), expenses, splits, payments })
+      homeGroupData({ currency, memberOrder: buildMemberOrder(members), expenses, splits, payments })
     );
     viewerNetCents = totals[viewer.id]?.net ?? 0;
   }
@@ -37,7 +38,7 @@ export function groupSummary(bundle: LedgerBundle, viewerId: string | null): Gro
     slug: ledger.slug,
     title: ledger.title,
     emoji: ledger.emoji || "🍲",
-    baseCurrency,
+    baseCurrency: currency.home,
     revision: ledger.revision,
     memberCount: activeMembers.length,
     viewerName: viewer?.name ?? null,

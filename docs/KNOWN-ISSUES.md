@@ -17,9 +17,8 @@ of the code and looks wrong but has not been exercised.
 ### 1.6 Payments are home-currency only · Known, by design for now
 
 Expenses can be in any currency, but a payment is always recorded in the
-group's home currency, and the server refuses anything else (a payment already
-stored in another currency can still be corrected in it). Someone who hands
-over ¥5,000 has to type what that was worth.
+group's home currency at the time. Someone who hands over ¥5,000 in a CAD group
+has to type what that was worth.
 
 **Next step:** let people pay each other back in another currency, and offer
 separate balances per currency. A payment needs the same four conversion
@@ -36,6 +35,24 @@ marked "at 1:1" in the ledger, and explain themselves in the details panel.
 **To correct one:** open it, Edit, "Use the Aug 1 rate", Save. There is no bulk
 tool.
 
+They stay 1:1 in the group's first currency, and other home currencies are
+worked out from that.
+
+### 1.8 A settled group can be slightly off after a currency change · Known, by design
+
+Each expense and payment is converted and rounded on its own, so a group that is
+settled to the cent in CAD can show a few cents owing in USD.
+
+It can be dollars when an expense was stored at a different rate from the
+group's. A US$1,000 hotel added in November at 1.4311 counts as US$1,000 in USD,
+while the CA$715.55 that paid back half of it converts at the group's December
+rate, 1.4401, and leaves US$3.11 owing. Changing back makes it exact again. The
+panel says so before the change when it would unsettle somebody.
+
+**Rejected:** converting only the final balances. It would keep a settled group
+settled, but rows would no longer add up to the balance beside them, and US$50
+paid would not show as US$50.
+
 ---
 
 ## 2. Data integrity & access control
@@ -51,13 +68,6 @@ before our code runs. The Hobby plan includes one. Suggested: 300 requests a
 minute per IP address, logging only for a few days before it blocks.
 
 ## 4. Product & UX
-
-### 4.3 A group's home currency can't be changed · Known
-
-It is chosen when the group is created. Don't change `ledgers.base_currency` by
-hand either: every converted expense stores its total in the home currency it
-was saved under, so those totals would silently be read as the new one. A real
-"change currency" feature has to convert every expense and payment again.
 
 ### 4.4 iPhone users can lose their list of groups · Observed
 

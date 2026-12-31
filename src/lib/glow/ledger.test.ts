@@ -14,7 +14,7 @@ import {
   visibleChips,
   type GroupData,
   type HomeExpense,
-  type Payment,
+  type HomePayment,
   type Split
 } from "./index.ts";
 import { chipText, loadFixture, loadJson, money, toGroupData } from "./fixture-adapter.ts";
@@ -216,9 +216,11 @@ const expense = (over: Partial<HomeExpense> & Pick<HomeExpense, "id" | "payer_id
   created_at: "2026-02-01T00:00:00.000Z",
   ...over
 });
-const payment = (over: Partial<Payment> & Pick<Payment, "id" | "payer_id" | "payee_id" | "amount_cents">): Payment => ({
+const payment = (
+  over: Partial<HomePayment> & Pick<HomePayment, "id" | "payer_id" | "payee_id" | "amount_cents">
+): HomePayment => ({
   ledger_id: "L",
-  original_currency: "CAD",
+  original: null,
   note: null,
   created_at: "2026-02-01T00:00:00.000Z",
   ...over
@@ -343,7 +345,7 @@ function randomGroup(seed: number): GroupData {
     }
   }
 
-  const payments: Payment[] = [];
+  const payments: HomePayment[] = [];
   const paymentCount = Math.floor(rnd() * 5);
   for (let i = 0; i < paymentCount; i++) {
     const payer = pick(memberOrder);

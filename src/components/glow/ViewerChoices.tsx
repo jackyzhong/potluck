@@ -1,12 +1,12 @@
 "use client";
 
 // The list shared by the viewing-as menu (desktop) and sheet (phone): one row
-// per member, "Manage members", and the theme setting (decision D4).
+// per member, "Manage members", "Group currency", and the theme setting (decision D4).
 
 import { useRef, type KeyboardEvent } from "react";
 import { Avatar } from "./Avatar";
 import { Money } from "./Money";
-import { CheckIcon, PeopleIcon } from "./icons";
+import { CheckIcon, CoinIcon, PeopleIcon } from "./icons";
 import type { AvatarSlot } from "@/src/lib/glow/avatar";
 import type { GlowMember } from "@/src/lib/glow/viewer";
 import { THEMES, type Theme } from "@/src/lib/theme";
@@ -24,9 +24,10 @@ export type ViewerChoicesProps = {
   viewerId: string | null;
   onPick: (memberId: string) => void;
   onManage: () => void;
+  onChangeCurrency: () => void;
   theme: Theme;
   onTheme: (theme: Theme) => void;
-  /** First-visit prompt hides Manage members + Theme and shows bookmark reminder. */
+  /** First-visit prompt hides Manage members, Group currency and Theme and shows bookmark reminder. */
   promptMode?: boolean;
 };
 
@@ -91,6 +92,7 @@ export function ViewerChoices({
   viewerId,
   onPick,
   onManage,
+  onChangeCurrency,
   theme,
   onTheme,
   promptMode = false
@@ -167,6 +169,21 @@ export function ViewerChoices({
               <PeopleIcon size={18} />
             </span>
             Manage members
+          </button>
+          <button
+            type="button"
+            role={menu ? "menuitem" : undefined}
+            data-nav
+            data-label="Group currency"
+            tabIndex={tab}
+            onClick={onChangeCurrency}
+            className="flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-tile border-0 bg-transparent px-3 py-1.5 text-left font-bold text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-14"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-muted max-sm:size-9">
+              <CoinIcon size={18} />
+            </span>
+            <span className="grow">Group currency</span>
+            <span className="text-[length:var(--text-meta)] font-semibold text-text-muted">{currency}</span>
           </button>
 
           <div aria-hidden="true" className="mx-3 my-1.5 h-px bg-line" />

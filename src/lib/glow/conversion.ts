@@ -12,12 +12,18 @@
 //      never converted one by one, so they always add up to it exactly.
 //      Converting each share separately loses or invents cents.
 //
-// `homeGroupData` applies rule 2 once, where rows enter the app. Everything
+// A group can also change its home currency. The stored total then stays in the
+// one it was saved under, and the group's own rate between the two is applied on
+// top (./groupCurrency.ts).
+//
+// `homeGroupData` applies all of this once, where rows enter the app. Everything
 // after it (balances, ledger, hero, settle-up) works in the home currency and
 // knows nothing about exchange rates.
 
 import type { Expense, RateSource, Split } from "@/src/lib/types";
+import type { Payment } from "../balances.ts";
 import { CURRENCIES, currencyDecimals } from "../currencies.ts";
+import { groupRate, isGroupCurrency, type GroupCurrency } from "./groupCurrency.ts";
 
 // ---------- arithmetic ----------
 
@@ -105,7 +111,44 @@ export function storedConversion(row: ConversionColumns): StoredConversion | nul
   };
 }
 
-/** What a foreign expense was entered as, for showing beside its home-currency value. */
+/** What an expense counts as in the group's current home currency. */
+export type HomeConversion = Omit<StoredConversion, "source"> & {
+  /**
+   * "group": it was never converted itself, only by the group's rate.
+   * "one-for-one": the same, for an old foreign expense that counts one for one.
+   */
+  source: RateSource | "group" | "one-for-one";
+  /** The group's rate was applied, because this was saved under another home currency. */
+  viaGroup?: boolean;
+};
+
+/**
+ * What a row counts as in the home currency now. Null when it counts as entered:
+ * it is in that currency, or it is an old foreign expense counting one for one.
+ */
+export function conversionInHome(
+  row: Pick<Expense, "amount_cents" | "original_currency" | "base_currency"> & ConversionColumns,
+  group: GroupCurrency
+): HomeConversion | null {
+  const { home } = group;
+  const currency = row.original_currency;
+  if (currency === home) return null;
+  const stored = storedConversion(row);
+  const savedIn = row.base_currency ?? group.first;
+  if (savedIn === home) return stored;
+  // An old one-for-one expense is read as that many cents of the first currency.
+  const ownRate = stored?.rate ?? 10 ** (currencyDecimals(currency) - currencyDecimals(savedIn));
+  const between = groupRate(group, savedIn, home);
+  return {
+    baseCents: convertCents(stored?.baseCents ?? row.amount_cents, between, savedIn, home),
+    rate: Number((ownRate * between).toFixed(RATE_DECIMALS)),
+    source: stored?.source ?? (savedIn === currency ? "group" : "one-for-one"),
+    rateDate: stored?.rateDate ?? null,
+    viaGroup: true
+  };
+}
+
+/** What a foreign expense or payment was entered as, for showing beside its home-currency value. */
 export type OriginalAmount = {
   cents: number;
   currency: string;
@@ -121,14 +164,21 @@ export type OriginalAmount = {
  * `original_currency` and requires `original`, so a raw row can't be passed
  * where home-currency amounts are expected, or the other way round.
  */
-export type HomeExpense = Omit<Expense, "original_currency" | keyof ConversionColumns> & {
+export type HomeExpense = Omit<Expense, "original_currency" | "base_currency" | keyof ConversionColumns> & {
   /** Null when the expense was entered in the home currency. */
+  original: OriginalAmount | null;
+};
+
+type StoredPayment = { amount_cents: number; original_currency: string };
+
+/** A payment in the group's home currency, kept apart from the stored row in the same way. */
+export type HomePayment<P extends StoredPayment = Payment> = Omit<P, "original_currency"> & {
   original: OriginalAmount | null;
 };
 
 /** Rows as the database returns them, plus what is needed to read them. */
 export type StoredRows<P> = {
-  homeCurrency: string;
+  currency: GroupCurrency;
   memberOrder: string[];
   expenses: Expense[];
   splits: Split[];
@@ -137,22 +187,23 @@ export type StoredRows<P> = {
 
 /**
  * The group's rows with every amount in the home currency: the only way rows
- * should reach the calculation layer. Payments pass straight through, because
- * they are always recorded in the home currency.
+ * should reach the calculation layer.
  */
-export function homeGroupData<P>(rows: StoredRows<P>): {
+export function homeGroupData<P extends StoredPayment>(rows: StoredRows<P>): {
   memberOrder: string[];
   expenses: HomeExpense[];
   splits: Split[];
-  payments: P[];
+  payments: HomePayment<P>[];
 } {
-  const { homeCurrency, memberOrder, payments } = rows;
+  const { currency, memberOrder } = rows;
+  const homeCurrency = currency.home;
   const rank = new Map(memberOrder.map((id, i) => [id, i]));
   const byExpense = new Map<string, Split[]>();
 
   const expenses = rows.expenses.map((row): HomeExpense => {
-    const { original_currency, base_amount_cents, exchange_rate, rate_source, rate_date, ...rest } = row;
-    const conversion = storedConversion({ base_amount_cents, exchange_rate, rate_source, rate_date });
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out of `rest`
+    const { original_currency, base_currency, base_amount_cents, exchange_rate, rate_source, rate_date, ...rest } = row;
+    const conversion = conversionInHome(row, currency);
     if (conversion) byExpense.set(row.id, []);
     return {
       ...rest,
@@ -185,6 +236,21 @@ export function homeGroupData<P>(rows: StoredRows<P>): {
     bucket.forEach((s, i) => splits.push({ ...s, amount_cents: cents[i] }));
   }
 
+  const payments = rows.payments.map((row): HomePayment<P> => {
+    const { original_currency, ...rest } = row;
+    if (original_currency === homeCurrency) return { ...rest, original: null };
+    // Payments have no rate of their own. The group's is all they need, because
+    // they are recorded in whatever its home currency was at the time. One in any
+    // other currency is from before that was checked, and counts one for one.
+    const converted = isGroupCurrency(currency, original_currency);
+    const savedIn = converted ? original_currency : currency.first;
+    return {
+      ...rest,
+      amount_cents: convertCents(row.amount_cents, groupRate(currency, savedIn, homeCurrency), savedIn, homeCurrency),
+      original: { cents: row.amount_cents, currency: original_currency, converted }
+    };
+  });
+
   return { memberOrder, expenses, splits, payments };
 }
 
@@ -206,7 +272,7 @@ export type ConversionChoice =
  * conversion the expense goes on counting one for one.
  */
 export function keptBaseCents(
-  stored: StoredConversion | null,
+  stored: HomeConversion | null,
   storedCents: number,
   cents: number,
   from: string,
@@ -233,7 +299,7 @@ export function conversionKind(input: {
   /** "Use the published rate" was pressed. */
   wantsPublished: boolean;
   /** The expense being edited, or null for a new one. */
-  stored: { currency: string; day: string; conversion: StoredConversion | null } | null;
+  stored: { currency: string; day: string; conversion: HomeConversion | null } | null;
 }): "none" | "typed" | "keep" | "published" {
   const { currency, homeCurrency, day, typed, wantsPublished, stored } = input;
   if (currency === homeCurrency) return "none";
@@ -282,10 +348,14 @@ export function currencyName(code: string): string {
 }
 
 /** The line under a converted total in the details panel. `today` is the viewer's own day. */
-export function conversionNote(stored: StoredConversion, from: string, to: string, today: string): string {
-  const where =
-    stored.source === "published" && stored.rateDate ? rateDayText(stored.rateDate, today) : "set by hand";
-  return `${rateText(stored.rate, from, to)} · ${where}`;
+export function conversionNote(stored: HomeConversion, from: string, to: string, today: string): string {
+  const rate = rateText(stored.rate, from, to);
+  if (stored.source === "group") return `${rate} · the group's rate`;
+  if (stored.source === "one-for-one") return `${rate} · from one for one, before exchange rates`;
+  const own = stored.source === "published" && stored.rateDate ? rateDayText(stored.rateDate, today) : null;
+  // With the group's rate on top, this isn't the number that was published or typed.
+  if (stored.viaGroup) return `${rate} · ${own ? `from ${own.startsWith("today") ? "" : "the "}${own}` : "from a total set by hand"}`;
+  return `${rate} · ${own ?? "set by hand"}`;
 }
 
 /**

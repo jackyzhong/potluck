@@ -134,7 +134,7 @@ export function usePanelNav() {
       if (samePanelState(state, next)) return;
 
       const go = () => {
-        if (next.kind === "add" || next.kind === "pay" || next.kind === "members") {
+        if (next.kind === "add" || next.kind === "pay" || next.kind === "members" || next.kind === "currency") {
           setPanelHistory({ previous: state });
         }
         setPanelHistory({ editingId: next.kind === "edit" ? next.id : null });
@@ -157,6 +157,7 @@ export function usePanelNav() {
       openAdd: () => dispatch({ type: "add" }),
       openEdit: () => dispatch({ type: "edit" }),
       openMembers: () => dispatch({ type: "members" }),
+      openCurrency: () => dispatch({ type: "currency" }),
       close: () => dispatch({ type: "close" })
     }),
     [state, dispatch]

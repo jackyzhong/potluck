@@ -244,3 +244,11 @@ test("?panel=members round-trips, yields to row click, and closes back to previo
   assert.deepEqual(transition(members, { type: "close" }, details("x1")), details("x1"));
   assert.deepEqual(transition(members, { type: "close" }), empty);
 });
+
+test("?panel=currency behaves like members", () => {
+  const currency: PanelState = { kind: "currency" };
+  assert.deepEqual(parsePanel(p(null, "currency")).state, currency);
+  assert.deepEqual(panelToParams(currency), p(null, "currency"));
+  assert.deepEqual(transition(details("x1"), { type: "currency" }), currency);
+  assert.deepEqual(transition(currency, { type: "close" }, details("x1")), details("x1"));
+});

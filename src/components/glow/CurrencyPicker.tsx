@@ -78,6 +78,7 @@ export function CurrencyPicker({
   first = [],
   label,
   align,
+  text,
   triggerClassName
 }: {
   value: string;
@@ -87,16 +88,18 @@ export function CurrencyPicker({
   /** What the currency is for, read out before its name. */
   label: string;
   align?: "left" | "right";
+  /** What the button says. Left out, the chosen currency's code. */
+  text?: string;
   triggerClassName: string;
 }) {
   return (
     <PillPopover
-      ariaLabel={`${label}: ${CURRENCIES[value]?.name ?? value}`}
+      ariaLabel={text ?? `${label}: ${CURRENCIES[value]?.name ?? value}`}
       menuLabel={label}
       menuRole="group"
       align={align}
       triggerClassName={triggerClassName}
-      trigger={value}
+      trigger={text ?? value}
     >
       {(close) => (
         <CurrencyMenu
