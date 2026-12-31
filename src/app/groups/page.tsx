@@ -9,6 +9,7 @@ import {
   readStoredViewer,
   readVisitedGroups
 } from "@/src/lib/glow/viewer";
+import { groupPath } from "@/src/lib/groupLink";
 import { getVisitedGroups, type VisitedGroupSummary } from "./actions";
 
 export default function GroupsPage() {
@@ -124,7 +125,7 @@ export default function GroupsPage() {
           groups.map((g) => (
             <Link
               key={g.id}
-              href={`/ledger/${g.id}`}
+              href={groupPath(g.slug)}
               className="grid min-h-16 grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line py-2 text-text no-underline last:border-b-0 focus-visible:rounded-tile focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
             >
               <span

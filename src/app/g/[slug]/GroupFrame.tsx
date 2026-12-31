@@ -1,4 +1,4 @@
-// src/app/ledger/[id]/GroupFrame.tsx
+// src/app/g/[slug]/GroupFrame.tsx
 "use client";
 
 // The Glow page frame: header, tabs, the slots below, the phone action bar and
@@ -42,7 +42,8 @@ type User = {
 };
 
 export type GroupFrameProps = {
-  ledgerId: string;
+  /** The words in the group's link. */
+  slug: string;
   title: string;
   emoji: string;
   baseCurrency: string;
@@ -55,7 +56,7 @@ export type GroupFrameProps = {
 };
 
 export default function GroupFrame({
-  ledgerId,
+  slug,
   title,
   emoji,
   summary,
@@ -83,7 +84,7 @@ export default function GroupFrame({
   return (
     <div className="flex min-h-dvh flex-col bg-bg pb-[calc(88px+env(safe-area-inset-bottom))] text-text sm:pb-0">
       <GroupHeader
-        ledgerId={ledgerId}
+        slug={slug}
         title={title}
         emoji={emoji}
         onAddPayment={() => openPayment()}

@@ -8,7 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 //
 // Since the public key has no table access at all, every read and write goes
 // through here, and every caller is responsible for scoping what it touches to
-// the ledger in the URL. See src/app/ledger/[id]/actions.ts.
+// one ledger. See src/app/g/[slug]/actions.ts.
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secretKey = process.env.SUPABASE_SECRET_KEY;

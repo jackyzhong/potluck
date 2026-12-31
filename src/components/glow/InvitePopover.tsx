@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { groupPath } from "@/src/lib/groupLink";
 import { Button } from "./Button";
 import { CloseIcon } from "./icons";
 import { useDismiss } from "./useDismiss";
@@ -13,7 +14,7 @@ import { useIsPhone } from "./useIsPhone";
 
 const SWIPE_CLOSE_PX = 80;
 
-export function InvitePopover({ ledgerId }: { ledgerId: string }) {
+export function InvitePopover({ slug }: { slug: string }) {
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState("");
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -34,7 +35,7 @@ export function InvitePopover({ ledgerId }: { ledgerId: string }) {
 
   function openInvite() {
     if (!open) {
-      setLink(`${window.location.origin}/ledger/${ledgerId}`);
+      setLink(`${window.location.origin}${groupPath(slug)}`);
       setStatus("idle");
     }
     setOpen(!open);

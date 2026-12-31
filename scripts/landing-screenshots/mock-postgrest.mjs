@@ -17,7 +17,7 @@ function uuidFor(id) {
 const L = uuidFor(fx.ledger.id);
 const order = fx.users.map((u) => u.id);
 const t = {
-  ledgers: [{ id: L, title: fx.ledger.title, emoji: fx.ledger.emoji, base_currency: fx.ledger.base_currency,
+  ledgers: [{ id: L, slug: "cabin-lake-campfire-maple", title: fx.ledger.title, emoji: fx.ledger.emoji, base_currency: fx.ledger.base_currency,
     simplify_debts: fx.ledger.simplify_debts, created_at: "2026-10-01T10:00:00Z" }],
   users: fx.users.map((u) => ({ id: uuidFor(u.id), ledger_id: L, name: u.name, is_placeholder: true, archived_at: null, created_at: u.created_at })),
   expenses: [], splits: [],
@@ -38,16 +38,19 @@ http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const m = u.pathname.match(/^\/rest\/v1\/(\w+)$/);
   const send = (code, body, headers = {}) => { res.writeHead(code, { "content-type": "application/json", ...headers }); res.end(body === undefined ? "" : JSON.stringify(body)); };
-  // The app reads whole groups through this function (src/lib/server/ledgers.ts).
-  if (u.pathname === "/rest/v1/rpc/load_ledgers" && req.method === "POST") {
+  // The app reads whole groups through these functions (src/lib/server/ledgers.ts).
+  const fn = /^\/rest\/v1\/rpc\/(load_ledgers|open_ledger)$/.exec(u.pathname)?.[1];
+  if (fn && req.method === "POST") {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      const ids = JSON.parse(body).p_ledger_ids.map((id) => id.toLowerCase());
+      const args = JSON.parse(body);
       const newest = (rows) => [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
-      send(200, ids.includes(L)
-        ? [{ ledger: t.ledgers[0], users: t.users, expenses: newest(t.expenses), splits: t.splits, payments: newest(t.payments) }]
-        : []);
+      const group = { ledger: t.ledgers[0], users: t.users, expenses: newest(t.expenses), splits: t.splits, payments: newest(t.payments) };
+      if (fn === "open_ledger") {
+        return send(200, { wait: 0, group: args.p_letters === group.ledger.slug.replaceAll("-", "") ? group : null });
+      }
+      send(200, args.p_ledger_ids.some((id) => id.toLowerCase() === L) ? [group] : []);
     });
     return;
   }
@@ -78,4 +81,4 @@ http.createServer((req, res) => {
     return rows.length === 1 ? send(200, rows[0], range) : send(406, { message: "not one row", code: "PGRST116" });
   }
   send(200, rows, range);
-}).listen(+port, () => console.log(`mock on ${port}; ledger ${L}`));
+}).listen(+port, () => console.log(`mock on ${port}; ledger ${L}, link /g/${t.ledgers[0].slug}`));

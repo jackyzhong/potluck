@@ -11,6 +11,7 @@ test("each kind of request counts against the right buckets", () => {
   assert.deepEqual(names("delete"), ["delete", "group", "address", "addressDay"]);
   assert.deepEqual(names("createGroup"), ["createGroup", "address", "addressDay"]);
   assert.deepEqual(names("rate"), ["rate"]);
+  assert.deepEqual(names("wrongLink"), ["wrongLink"]);
 });
 
 test("other people's writes can't block an undo", () => {

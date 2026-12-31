@@ -15,7 +15,8 @@ import { useViewer } from "./ViewerProvider";
 import { ChevronLeftIcon } from "./icons";
 
 export type GroupHeaderProps = {
-  ledgerId: string;
+  /** The words in the group's link. */
+  slug: string;
   title: string;
   emoji: string;
   onAddPayment: () => void;
@@ -23,7 +24,7 @@ export type GroupHeaderProps = {
   viewerMenu: ViewerSwitcherProps;
 };
 
-export function GroupHeader({ ledgerId, title, emoji, onAddPayment, onAddExpense, viewerMenu }: GroupHeaderProps) {
+export function GroupHeader({ slug, title, emoji, onAddPayment, onAddExpense, viewerMenu }: GroupHeaderProps) {
   const { viewer } = useViewer();
 
   return (
@@ -57,7 +58,7 @@ export function GroupHeader({ ledgerId, title, emoji, onAddPayment, onAddExpense
       </div>
 
       <div className="flex flex-[1_1_420px] flex-wrap items-center justify-end gap-2 max-sm:flex-[0_0_auto] max-sm:flex-nowrap">
-        <InvitePopover ledgerId={ledgerId} />
+        <InvitePopover slug={slug} />
         <Button variant="secondary" kbd="P" onClick={onAddPayment} className="max-sm:hidden">
           Add payment
         </Button>

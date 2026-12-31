@@ -5,8 +5,8 @@ import { secondsToWait } from "@/src/lib/server/rate-limit";
 import { db } from "@/src/lib/server/supabase";
 import { parseLedgerInput, type ActionResult } from "@/src/lib/validation";
 
-/** Create a group and its initial members atomically; return its id and creator id. */
-export async function createLedger(input: unknown): Promise<ActionResult<{ id: string; creatorUserId: string }>> {
+/** Create a group and its initial members atomically; return its id, its link and its creator's id. */
+export async function createLedger(input: unknown): Promise<ActionResult<{ id: string; creatorUserId: string; slug: string }>> {
   const parsed = parseLedgerInput(input);
   if (!parsed.ok) return parsed;
   const wait = await secondsToWait("createGroup");
@@ -19,18 +19,15 @@ export async function createLedger(input: unknown): Promise<ActionResult<{ id: s
     p_members: parsed.value.members
   });
 
-  const ledgerId =
-    data && typeof data === "object" && typeof (data as { ledger_id?: unknown }).ledger_id === "string"
-      ? (data as { ledger_id: string }).ledger_id
-      : null;
-  const creatorUserId =
-    data && typeof data === "object" && typeof (data as { creator_user_id?: unknown }).creator_user_id === "string"
-      ? (data as { creator_user_id: string }).creator_user_id
-      : null;
-
-  if (error || !ledgerId || !creatorUserId) {
+  const made = data as { ledger_id?: unknown; creator_user_id?: unknown; slug?: unknown } | null;
+  if (
+    error ||
+    typeof made?.ledger_id !== "string" ||
+    typeof made.creator_user_id !== "string" ||
+    typeof made.slug !== "string"
+  ) {
     console.error("createLedger:", error);
     return { ok: false, error: "Failed to create the group. Please try again." };
   }
-  return { ok: true, data: { id: ledgerId, creatorUserId } };
+  return { ok: true, data: { id: made.ledger_id, creatorUserId: made.creator_user_id, slug: made.slug } };
 }

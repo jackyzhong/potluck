@@ -219,4 +219,6 @@ console.log(
   `Seeded "${fixture.ledger.title}": ${members.length} members, ${expenseRows.length} expenses, ` +
     `${splitRows.length} splits, ${paymentRows.length} payments.`
 );
-console.log(`Open it with \`npm run dev\`: http://localhost:3000/ledger/${ledgerId}`);
+const seeded = await db.from("ledgers").select("slug").eq("id", ledgerId).single();
+check(seeded, "reading the group's link");
+console.log(`Open it with \`npm run dev\`: http://localhost:3000/g/${seeded.data.slug}`);

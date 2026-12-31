@@ -18,7 +18,7 @@ Most bill-splitting apps have become bloated with intrusive ads, daily transacti
 * **Framework:** [Next.js](https://nextjs.org/) (React)
 * **Styling:** [Tailwind CSS](https://tailwindcss.com/)
 * **Backend-as-a-Service:** [Supabase](https://supabase.com/) (PostgreSQL)
-* **State Management:** URL-based UUIDs & LocalStorage
+* **State Management:** Word links (`/g/four-random-words`) & LocalStorage
 * **Deployment:** [Vercel](https://vercel.com/)
 
 ## Running it

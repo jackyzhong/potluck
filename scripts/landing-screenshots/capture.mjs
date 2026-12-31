@@ -6,6 +6,7 @@ import path from "node:path";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = "http://localhost:3555";
 const LEDGER = "4d310fa6-5e2a-588a-bf2e-2ecbf9bfea75";
+const LINK = "cabin-lake-campfire-maple"; // the mock's `slug`
 const SAM = "1b7de7d0-f5aa-5b84-9105-1b7e3a355015";
 const out = process.argv[2];
 const themes = process.argv[3] ? [process.argv[3]] : ["light", "dark"];
@@ -21,7 +22,7 @@ async function ctx(browser, theme, width, height, scale) {
 }
 async function open(c, q = "") {
   const p = await c.newPage();
-  await p.goto(`${BASE}/ledger/${LEDGER}${q}`, { waitUntil: "networkidle" });
+  await p.goto(`${BASE}/g/${LINK}${q}`, { waitUntil: "networkidle" });
   await p.addStyleTag({ content: HIDE_DEV });
   await p.waitForTimeout(800);
   return p;

@@ -13,6 +13,7 @@ export type VisitedGroupInput = {
 
 export type VisitedGroupSummary = {
   id: string;
+  slug: string;
   title: string;
   emoji: string;
   baseCurrency: string;
@@ -74,6 +75,7 @@ export async function getVisitedGroups(entries: unknown): Promise<VisitedGroupSu
 
     out.push({
       id: ledger.id,
+      slug: ledger.slug,
       title: ledger.title,
       emoji: ledger.emoji || "🍲",
       baseCurrency: ledger.base_currency || "CAD",

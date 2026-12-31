@@ -7,8 +7,8 @@
 // with Undo restore (D26).
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { deletePayment, restorePayment } from "@/src/app/ledger/[id]/actions";
+import { useRouter } from "next/navigation";
+import { deletePayment, restorePayment } from "@/src/app/g/[slug]/actions";
 import { detailsMeta } from "@/src/lib/glow/details";
 import { formatMoney } from "@/src/lib/glow/money";
 import { paymentPairRemaining, paymentTitle } from "@/src/lib/glow/payment";
@@ -27,10 +27,9 @@ const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
 export function PaymentDetails({ id }: { id: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
-  const { id: ledgerId } = useParams<{ id: string }>();
   const nav = usePanelNav();
   const toast = useToast();
-  const { data, currency: baseCurrency, slots, forViewer } = useGlowData();
+  const { ledgerId, data, currency: baseCurrency, slots, forViewer } = useGlowData();
   const { viewer, viewerId, members } = useViewer();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
