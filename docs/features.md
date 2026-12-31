@@ -340,33 +340,6 @@ pressing Save again replaces their version. What you are typing is never
 replaced by an update. If the thing you are editing is deleted, a form with
 unsaved changes says so, stays until you close it,
 and asks whether to discard it.
-## 9. Feature: Copy for AI
-
-**Principle:** people already have AI apps that read receipts well. Potluck
-copies a prompt they can paste into any AI chat alongside a receipt photo, and
-the AI answers with a link that opens the Add expense form already filled in.
-Nothing is saved until the person checks it and presses Save.
-
-* **Copying the prompt.** In the Add expense panel (new expenses only), "Copy
-  for AI" copies the active member names, home currency, today's date, rules
-  for splitting tax and tip in proportion, and the group's link format. The
-  help text notes that the prompt includes the group's link, which gives access
-  to the group.
-* **The link format.** Data travels in the URL fragment (`#add=1&what=...&total=...&currency=...&date=...&paid=...&split=...`,
-  or `for=...` for an equal split between some people), so receipt details are
-  never sent to the server or its logs. Every field except `add=1` is optional.
-* **Opening a link.** The group page reads the fragment on load and on
-  `hashchange`, fills the Add expense composer, opens the panel, and removes
-  the fragment so reloading doesn't fill it in again. If a form already has
-  unsaved input, it asks "Discard…?" first.
-* **Untrusted input.** Unknown names, bad dates, unsupported currencies, bad
-  amounts, malformed encoding and overlong descriptions are ignored rather than
-  failing, and plain-English notes in the form list anything that was skipped.
-  Exact splits that don't add up to the total are left for Exact mode to flag.
-
-The prompt builder and fragment parser live in `src/lib/glow/aiLink.ts` (pure);
-the page listener is `src/components/glow/useAiLinkPrefill.ts` and the button
-is `src/components/glow/CopyForAi.tsx`.
 
 ## 10. Feature: Installed app
 
