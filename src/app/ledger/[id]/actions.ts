@@ -75,12 +75,31 @@ async function homeCurrencyOf(ledgerId: string): Promise<string | null> {
 
 // --- Members ---------------------------------------------------------------
 
+/**
+ * True when another active member already goes by this name, in any case. Two
+ * people with one name can't be told apart on the page. Removed members don't
+ * count, so their name can be used again. Compared here rather than in the
+ * query, where `%` and `_` in a name would act as wildcards.
+ */
+async function nameTaken(ledgerId: string, name: string, exceptId: string | null): Promise<boolean> {
+  const { data, error } = await db.from("users").select("id, name").eq("ledger_id", ledgerId).is("archived_at", null);
+  if (error) throw error;
+  const wanted = name.trim().toLowerCase();
+  const self = exceptId?.toLowerCase();
+  return data.some((u) => u.id !== self && String(u.name).trim().toLowerCase() === wanted);
+}
+
 export async function addMember(ledgerId: unknown, name: unknown): Promise<ActionResult<Member>> {
   if (!isUuid(ledgerId)) return rejected("Invalid request.");
   const parsed = parseMemberName(name);
   if (!parsed.ok) return parsed;
   const limited = await tooFast("write", ledgerId);
   if (limited) return limited;
+  try {
+    if (await nameTaken(ledgerId, parsed.value, null)) return rejected(`${parsed.value} is already in the group.`);
+  } catch (error) {
+    return failed("addMember name check", error);
+  }
 
   // A ledger id that does not exist fails the foreign key, so this cannot
   // create members in thin air.
@@ -104,6 +123,11 @@ export async function renameMember(
   if (!parsed.ok) return parsed;
   const limited = await tooFast("write", ledgerId);
   if (limited) return limited;
+  try {
+    if (await nameTaken(ledgerId, parsed.value, memberId)) return rejected(`${parsed.value} is already in the group.`);
+  } catch (error) {
+    return failed("renameMember name check", error);
+  }
 
   const { data, error } = await db
     .from("users")
@@ -141,6 +165,21 @@ export async function restoreMember(ledgerId: unknown, memberId: unknown): Promi
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
   const limited = await tooFast("undo", ledgerId);
   if (limited) return limited;
+  try {
+    const { data: member, error } = await db
+      .from("users")
+      .select("name")
+      .eq("id", memberId)
+      .eq("ledger_id", ledgerId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!member) return rejected("That member is no longer in this group.");
+    if (await nameTaken(ledgerId, member.name, memberId)) {
+      return rejected(`${member.name} is already in the group. Rename them first, then restore this one.`);
+    }
+  } catch (error) {
+    return failed("restoreMember name check", error);
+  }
 
   const { data, error } = await db
     .from("users")
