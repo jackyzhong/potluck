@@ -11,6 +11,7 @@
 // Each one also counts itself against the rate limits (src/lib/rateLimit.ts)
 // once its input is valid and before it touches the ledger.
 
+import { after } from "next/server";
 import {
   convertCents,
   currencyName,
@@ -21,6 +22,7 @@ import {
 } from "@/src/lib/glow/conversion";
 import { formatMoney } from "@/src/lib/glow/money";
 import { slowDownMessage, type RateLimitKind } from "@/src/lib/rateLimit";
+import { announceChange } from "@/src/lib/server/live";
 import { secondsToWait } from "@/src/lib/server/rate-limit";
 import { lookUpRate } from "@/src/lib/server/rates";
 import { db } from "@/src/lib/server/supabase";
@@ -48,11 +50,34 @@ function failed(context: string, error: unknown): ActionResult<never> {
   return rejected(SAVE_FAILED);
 }
 
-/** Counts this write, and refuses it when there have been too many. */
-async function tooFast(kind: RateLimitKind, ledgerId: string): Promise<ActionResult<never> | null> {
+/**
+ * Call once the input is valid, before touching the ledger. Refuses the write
+ * when there have been too many; otherwise open pages are told to look for
+ * changes once this action has finished, whether or not it changed anything.
+ */
+async function startWrite(kind: RateLimitKind, ledgerId: string): Promise<ActionResult<never> | null> {
   const wait = await secondsToWait(kind, ledgerId);
-  return wait > 0 ? rejected(slowDownMessage(wait)) : null;
+  if (wait > 0) return rejected(slowDownMessage(wait));
+  after(() => announceChange(ledgerId));
+  return null;
 }
+
+/**
+ * The version an edit started from. Undefined (a page from before versions
+ * existed) saves without checking; anything else unreadable is refused.
+ */
+const isVersion = (v: unknown): v is number | undefined =>
+  v === undefined || (typeof v === "number" && Number.isInteger(v) && v > 0);
+
+/**
+ * Someone else changed the row since it was opened. Sends back the version it
+ * is at now, so that saving again means "replace theirs", knowingly.
+ */
+const changedByOther = (what: "expense" | "payment", currentVersion: number): ActionResult<never> => ({
+  ok: false,
+  error: `Someone changed this ${what} while you were editing it. Save again to replace their version, or close this to keep it.`,
+  currentVersion
+});
 
 /** True when every id is a member of the ledger. */
 async function allMembers(ledgerId: string, userIds: string[]): Promise<boolean> {
@@ -93,7 +118,7 @@ export async function addMember(ledgerId: unknown, name: unknown): Promise<Actio
   if (!isUuid(ledgerId)) return rejected("Invalid request.");
   const parsed = parseMemberName(name);
   if (!parsed.ok) return parsed;
-  const limited = await tooFast("write", ledgerId);
+  const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
   try {
     if (await nameTaken(ledgerId, parsed.value, null)) return rejected(`${parsed.value} is already in the group.`);
@@ -121,7 +146,7 @@ export async function renameMember(
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
   const parsed = parseMemberName(name);
   if (!parsed.ok) return parsed;
-  const limited = await tooFast("write", ledgerId);
+  const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
   try {
     if (await nameTaken(ledgerId, parsed.value, memberId)) return rejected(`${parsed.value} is already in the group.`);
@@ -151,7 +176,7 @@ export async function removeMember(
   memberId: unknown
 ): Promise<ActionResult<{ outcome: "deleted" | "archived" }>> {
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
-  const limited = await tooFast("delete", ledgerId);
+  const limited = await startWrite("delete", ledgerId);
   if (limited) return limited;
 
   const { data, error } = await db.rpc("remove_member", { p_ledger_id: ledgerId, p_user_id: memberId });
@@ -163,7 +188,7 @@ export async function removeMember(
 
 export async function restoreMember(ledgerId: unknown, memberId: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || !isUuid(memberId)) return rejected("Invalid request.");
-  const limited = await tooFast("undo", ledgerId);
+  const limited = await startWrite("undo", ledgerId);
   if (limited) return limited;
   try {
     const { data: member, error } = await db
@@ -287,15 +312,17 @@ const conversionArgs = (c: StoredConversion | null) => ({
 export async function saveExpense(
   ledgerId: unknown,
   expenseId: unknown,
-  input: unknown
+  input: unknown,
+  /** Edits only: the `version` of the row the form was opened with. */
+  expectedVersion?: unknown
 ): Promise<ActionResult<{ id: string; baseCents: number | null }>> {
-  if (!isUuid(ledgerId)) return rejected("Invalid request.");
+  if (!isUuid(ledgerId) || !isVersion(expectedVersion)) return rejected("Invalid request.");
   if (expenseId !== null && !isUuid(expenseId)) return rejected("Invalid request.");
   const parsed = parseExpenseInput(input);
   if (!parsed.ok) return parsed;
   const expense = parsed.value;
   if (expense.conversion?.kind === "stored") return rejected("Invalid request.");
-  const limited = await tooFast("write", ledgerId);
+  const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
 
   let conversion: ActionResult<StoredConversion | null>;
@@ -311,7 +338,7 @@ export async function saveExpense(
   // One transaction, and the database re-checks ledger membership, the
   // expense's ledger, the creator's membership and the split total itself. See
   // the save_expense migrations.
-  const { data, error } = await db.rpc("save_expense", {
+  const args = {
     p_ledger_id: ledgerId,
     p_expense_id: expenseId,
     p_payer_id: expense.payerId,
@@ -323,8 +350,13 @@ export async function saveExpense(
     p_split_mode: expense.splitMode,
     p_created_by: expense.createdBy,
     ...conversionArgs(conversion.data)
-  });
+  };
+  const { data, error } =
+    expenseId !== null && expectedVersion !== undefined
+      ? await db.rpc("save_expense_if_unchanged", { p_expected_version: expectedVersion, ...args })
+      : await db.rpc("save_expense", args);
 
+  if (error?.code === "CN001") return changedByOther("expense", Number(error.details));
   if (error?.code === "P0002") return rejected("That expense no longer exists.");
   if (error?.code === "22023") return rejected("Everyone on an expense must be in this group.");
   if (error || typeof data !== "string") return failed("saveExpense", error);
@@ -333,7 +365,7 @@ export async function saveExpense(
 
 export async function deleteExpense(ledgerId: unknown, expenseId: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || !isUuid(expenseId)) return rejected("Invalid request.");
-  const limited = await tooFast("delete", ledgerId);
+  const limited = await startWrite("delete", ledgerId);
   if (limited) return limited;
 
   // Splits go with it through their ON DELETE CASCADE.
@@ -358,7 +390,7 @@ export async function restoreExpense(
   if (!isUuid(ledgerId) || !isUuid(expenseId)) return rejected("Invalid request.");
   const parsed = parseExpenseInput(input);
   if (!parsed.ok) return parsed;
-  const limited = await tooFast("undo", ledgerId);
+  const limited = await startWrite("undo", ledgerId);
   if (limited) return limited;
   const expense = parsed.value;
 
@@ -430,13 +462,15 @@ async function paymentCurrencyProblem(
 export async function savePayment(
   ledgerId: unknown,
   paymentId: unknown,
-  input: unknown
+  input: unknown,
+  /** Edits only: the `version` of the row the form was opened with. */
+  expectedVersion?: unknown
 ): Promise<ActionResult<{ id: string }>> {
-  if (!isUuid(ledgerId)) return rejected("Invalid request.");
+  if (!isUuid(ledgerId) || !isVersion(expectedVersion)) return rejected("Invalid request.");
   if (paymentId !== null && !isUuid(paymentId)) return rejected("Invalid request.");
   const parsed = parsePaymentInput(input);
   if (!parsed.ok) return parsed;
-  const limited = await tooFast("write", ledgerId);
+  const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
   const payment = parsed.value;
 
@@ -465,22 +499,39 @@ export async function savePayment(
   };
 
   // Preserve original created_by on update so edits don't overwrite "added by" (D29).
-  const { data, error } =
-    paymentId === null
-      ? await db
-          .from("payments")
-          .insert({ ledger_id: ledgerId, ...fields, created_by: payment.createdBy })
-          .select("id")
-      : await db.from("payments").update(fields).eq("id", paymentId).eq("ledger_id", ledgerId).select("id");
+  if (paymentId === null) {
+    const { data, error } = await db
+      .from("payments")
+      .insert({ ledger_id: ledgerId, ...fields, created_by: payment.createdBy })
+      .select("id")
+      .single();
+    if (error) return failed("savePayment", error);
+    return { ok: true, data: { id: String(data.id) } };
+  }
 
+  // The version is part of the filter, so checking it and saving are one step.
+  let update = db.from("payments").update(fields).eq("id", paymentId).eq("ledger_id", ledgerId);
+  if (expectedVersion !== undefined) update = update.eq("version", expectedVersion);
+  const { data, error } = await update.select("id");
   if (error) return failed("savePayment", error);
-  if (!data?.length) return rejected("That payment no longer exists.");
+  if (!data.length) {
+    const current = await db
+      .from("payments")
+      .select("version")
+      .eq("id", paymentId)
+      .eq("ledger_id", ledgerId)
+      .maybeSingle();
+    if (current.error) return failed("savePayment version", current.error);
+    return current.data
+      ? changedByOther("payment", current.data.version)
+      : rejected("That payment no longer exists.");
+  }
   return { ok: true, data: { id: String(data[0].id) } };
 }
 
 export async function deletePayment(ledgerId: unknown, paymentId: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || !isUuid(paymentId)) return rejected("Invalid request.");
-  const limited = await tooFast("delete", ledgerId);
+  const limited = await startWrite("delete", ledgerId);
   if (limited) return limited;
 
   const { data, error } = await db
@@ -504,7 +555,7 @@ export async function restorePayment(
   if (!isUuid(ledgerId) || !isUuid(paymentId)) return rejected("Invalid request.");
   const parsed = parsePaymentInput(input);
   if (!parsed.ok) return parsed;
-  const limited = await tooFast("undo", ledgerId);
+  const limited = await startWrite("undo", ledgerId);
   if (limited) return limited;
   const payment = parsed.value;
   const normalizedId = paymentId.toLowerCase();
@@ -551,7 +602,7 @@ export async function restorePayment(
 
 export async function setSimplifyDebts(ledgerId: unknown, value: unknown): Promise<ActionResult> {
   if (!isUuid(ledgerId) || typeof value !== "boolean") return rejected("Invalid request.");
-  const limited = await tooFast("write", ledgerId);
+  const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
 
   const { data, error } = await db

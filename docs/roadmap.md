@@ -10,7 +10,7 @@ What is built is in [features.md](./features.md); what is broken is in
 | :-- | :--- | :--- | :--- |
 | 1 | Rate limiting: **built**, except the firewall rule (KNOWN-ISSUES 2.5) | Small | – |
 | 2 | Word links: **built** | Small–medium | 1 (it protects against guessing) |
-| 3 | Live updates | Small–medium | – |
+| 3 | Live updates: **built** | Small–medium | – |
 | 4 | AI receipts: "Copy for AI" link, then an MCP server | Small, then medium | 1 |
 | – | **Buy a domain** (section 8) | Tiny | Do it before 5 at the latest |
 | 5 | Email accounts and claiming | Large | 1, and a domain |
@@ -118,8 +118,8 @@ hits the wall within seconds.
 
 ## 2. Live updates
 
-**Today it is neither live nor offline.** Saving needs a connection, and
-everyone else sees the change when they next load the page. "Live" and "offline"
+**Built.** [features.md](./features.md) §8 describes it as it is; this is the
+reasoning. Potluck is still not offline: saving needs a connection. "Live" and "offline"
 solve different problems, and Potluck should have both: live for people looking
 at the same group at once, offline for no signal.
 

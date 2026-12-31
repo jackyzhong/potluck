@@ -36,6 +36,11 @@ export type ParseOptions = {
    * Null after a refresh: the URL is trusted.
    */
   editingId?: string | null;
+  /**
+   * The id of an open edit with unsaved input. It counts as existing even once
+   * its row is deleted, so the form stays until the person closes it.
+   */
+  unsavedId?: string | null;
 };
 
 /**
@@ -49,7 +54,8 @@ export function parsePanel(
   opts: ParseOptions = {}
 ): { state: PanelState; needsCleanup: boolean } {
   const known = opts.knownIds;
-  const e = params.e && (!known || known.has(params.e)) ? params.e : null;
+  const held = params.panel === "edit" && params.e === opts.unsavedId;
+  const e = params.e && (!known || known.has(params.e) || held) ? params.e : null;
   const staleE = params.e !== null && e === null;
 
   if (params.panel === "add") {

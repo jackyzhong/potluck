@@ -54,6 +54,21 @@ test("an unknown ?e= is ignored and cleaned up", () => {
   assert.deepEqual(parsePanel(p("x1", null), { knownIds: known }).state, details("x1"));
 });
 
+test("an edit with unsaved input stays open when its row is deleted", () => {
+  const known = new Set(["x1"]);
+  const opts = { knownIds: known, editingId: "gone", unsavedId: "gone" };
+  const r = parsePanel(p("gone", "edit"), opts);
+  assert.deepEqual(r.state, edit("gone"));
+  assert.equal(r.needsCleanup, false);
+  // Closing it leaves for details, which has nothing to show, so the panel empties.
+  const closed = transition(r.state, { type: "close" });
+  assert.equal(needsDiscardPrompt(r.state, closed, true), true);
+  assert.deepEqual(parsePanel(panelToParams(closed), opts).state, empty);
+  // A row click still wins, and only the unsaved edit itself is kept.
+  assert.deepEqual(parsePanel(p("x1", "edit"), opts).state, details("x1"));
+  assert.deepEqual(parsePanel(p("other", "edit"), opts).state, empty);
+});
+
 test("a row click while adding or editing wins over the stale panel param", () => {
   const added = parsePanel(p("x2", "add"));
   assert.deepEqual(added.state, details("x2"));

@@ -333,4 +333,11 @@ export function parsePaymentInput(input: unknown): Parsed<PaymentInput> {
  * What every server action returns. Errors are messages safe to show a user;
  * database details are logged on the server and never sent to the browser.
  */
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
+export type ActionResult<T = undefined> = 
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      error: string;
+      /** Set when an edit was refused because the row changed: the version it is at now. */
+      currentVersion?: number;
+    };

@@ -27,6 +27,8 @@ export type Expense = {
   /** The day a published rate is from ("2026-09-18"). Null for a manual one. */
   rate_date?: string | null;
   created_at: string;
+  /** Goes up on every edit, so a save can tell whether someone else got there first. */
+  version?: number;
   /** How it was split (T04). Null on rows saved before Glow; they reopen in Exact. */
   split_mode?: SplitMode | null;
   /** The member who added it (T04). Null on rows saved before Glow. */
