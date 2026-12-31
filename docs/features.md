@@ -339,3 +339,27 @@ pressing Save again replaces their version. What you are typing is never
 replaced by an update. If the thing you are editing is deleted, a form with
 unsaved changes says so, stays until you close it,
 and asks whether to discard it.
+
+## 10. Feature: Installed app
+
+Potluck can be put on a phone's Home Screen, where it opens full screen with its
+own icon. There is nothing to download from a store.
+
+- **iPhone:** open a group in Safari, tap Share, then Add to Home Screen. The
+  "Your groups" page says so, until it is dismissed.
+- **Android and desktop Chrome** offer it themselves.
+
+**Its list of groups starts separately.** iPhone keeps an installed app's storage
+apart from Safari's, so the app can't see the groups or the "which one are you"
+choice made there. Two things make up for it:
+
+- Installing from a group's page brings that group along. Each group has its own
+  manifest (`/g/<words>/app.webmanifest`), whose start address carries the words.
+- "Open another group" on the "Your groups" page takes four words or a whole link.
+  It is also needed because a link tapped in a chat opens Safari, not the app.
+
+The icon is drawn in `public/icons/icon.svg`; `node scripts/make-icons.mjs`
+makes the sizes from it.
+
+**An installed app belongs to its web address.** If Potluck moves to a domain of
+its own, people have to install it again ([roadmap.md](./roadmap.md) §8).
