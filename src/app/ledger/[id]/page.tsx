@@ -1,8 +1,7 @@
 // src/app/ledger/[id]/page.tsx
-import { db } from "@/src/lib/server/supabase";
+import { loadLedgers } from "@/src/lib/server/ledgers";
 import { isUuid } from "@/src/lib/validation";
 import { notFound } from "next/navigation";
-import type { Split } from "@/src/lib/types";
 import GroupFrame from "./GroupFrame";
 import { ViewerProvider } from "@/src/components/glow/ViewerProvider";
 import { LedgerList } from "@/src/components/glow/LedgerList";
@@ -27,40 +26,13 @@ export default async function LedgerPage({
     return notFound();
   }
 
-  // One round trip for the ledger and its rows, then one for the splits, which
-  // need the expense ids. Sequential awaits made every page load pay for five.
-  const [
-    { data: ledger, error: ledgerError },
-    { data: users },
-    { data: expenses },
-    { data: payments },
-  ] = await Promise.all([
-    db.from("ledgers").select("*").eq("id", id).single(),
-    db.from("users").select("*").eq("ledger_id", id).order("created_at", { ascending: true }),
-    db.from("expenses").select("*").eq("ledger_id", id).order("created_at", { ascending: false }),
-    // Payments are settlements between members.
-    db.from("payments").select("*").eq("ledger_id", id).order("created_at", { ascending: false }),
-  ]);
-
-  if (ledgerError || !ledger) {
+  // Throws when the database can't be read, which shows error.tsx. A group that
+  // doesn't exist is the only thing that means "not found".
+  const [bundle] = await loadLedgers([id]);
+  if (!bundle) {
     return notFound();
   }
-
-  const initialUsers = users || [];
-  const ledgerExpenses = expenses || [];
-  const ledgerPayments = payments || [];
-
-  let allSplits: Split[] = [];
-  if (ledgerExpenses.length > 0) {
-    const expenseIds = ledgerExpenses.map(e => e.id);
-    const { data: splits } = await db
-      .from("splits")
-      .select("*")
-      .in("expense_id", expenseIds);
-    if (splits) {
-      allSplits = splits;
-    }
-  }
+  const { ledger, users, expenses, splits, payments } = bundle;
 
   const baseCurrency = ledger.base_currency || "CAD";
 
@@ -68,10 +40,10 @@ export default async function LedgerPage({
     <ViewerProvider
       ledgerId={ledger.id}
       currency={baseCurrency}
-      users={initialUsers}
-      expenses={ledgerExpenses}
-      splits={allSplits}
-      payments={ledgerPayments}
+      users={users}
+      expenses={expenses}
+      splits={splits}
+      payments={payments}
     >
       {/* T07 built the frame. Each slot below is filled by a later task; until
           then it holds today's content, narrowed so it stays readable. */}
@@ -82,7 +54,7 @@ export default async function LedgerPage({
         title={ledger.title}
         emoji={ledger.emoji || "🍲"}
         baseCurrency={baseCurrency}
-        users={initialUsers}
+        users={users}
         // toolbar: T10 · panel: T11 · summary: T08 · ledger: T09
         summary={
           <>

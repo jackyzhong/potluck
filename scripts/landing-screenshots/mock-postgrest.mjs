@@ -38,6 +38,19 @@ http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const m = u.pathname.match(/^\/rest\/v1\/(\w+)$/);
   const send = (code, body, headers = {}) => { res.writeHead(code, { "content-type": "application/json", ...headers }); res.end(body === undefined ? "" : JSON.stringify(body)); };
+  // The app reads whole groups through this function (src/lib/server/ledgers.ts).
+  if (u.pathname === "/rest/v1/rpc/load_ledgers" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      const ids = JSON.parse(body).p_ledger_ids.map((id) => id.toLowerCase());
+      const newest = (rows) => [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      send(200, ids.includes(L)
+        ? [{ ledger: t.ledgers[0], users: t.users, expenses: newest(t.expenses), splits: t.splits, payments: newest(t.payments) }]
+        : []);
+    });
+    return;
+  }
   if (!m || !t[m[1]] || req.method !== "GET" && req.method !== "HEAD") {
     console.log("refused", req.method, req.url);
     return send(400, { message: "mock is read-only", code: "MOCK" });

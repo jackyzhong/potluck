@@ -67,6 +67,16 @@ hand either: every converted expense stores its total in the home currency it
 was saved under, so those totals would silently be read as the new one. A real
 "change currency" feature has to convert every expense and payment again.
 
+### 4.4 iPhone users can lose their list of groups · Observed
+
+The `/groups` list and each "which one are you" choice live only in
+`localStorage`. Safari deletes script-written storage after 7 days of browser use
+without a visit to the site ([WebKit](https://webkit.org/tracking-prevention/)).
+Not reproduced on a device.
+
+**Next step:** keep the same list in a cookie set by the server, which that rule
+does not cover. Accounts ([roadmap.md](./roadmap.md) §4) are the full fix.
+
 ## 5. Engineering & tooling
 
 ### 5.1 Test coverage stops at the balance math · Partly resolved

@@ -141,6 +141,12 @@ So access control lives in those actions, not in policies:
   row id from another ledger does nothing.
 - **Every argument is untrusted.** Actions are reachable by a direct POST, so
   each one parses its input with `src/lib/validation.ts` before using it.
+- **Groups are read by `load_ledgers()`**, which takes a list of ledger ids and
+  returns each one with its members, expenses, splits and payments as a single
+  JSON value. Read groups through it (`src/lib/server/ledgers.ts`), not with
+  table queries: those return at most 1,000 rows and don't say so, which made
+  large groups' balances wrong. It lists member columns by name, so private ones
+  never reach the browser. Only the secret key can execute it.
 - **Members are removed by `remove_member()`**, which deletes a member with
   no activity and archives one with any (it tries the delete and falls back on
   the foreign-key violation, so there is no check-then-delete race). Only the

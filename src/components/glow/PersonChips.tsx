@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Avatar } from "./Avatar";
 import { Money } from "./Money";
 import { formatMoney } from "@/src/lib/glow/money";
@@ -17,6 +18,21 @@ export type PersonChipsProps = {
   selectedId?: string | null;
 };
 
+// Five to a row, or fewer when the longest amount needs a wider chip. A column is
+// never narrower than a fifth of the row, which is what stops a sixth from fitting
+// (less a hair, so rounding can't drop the fifth).
+const list =
+  "m-0 grid list-none gap-1 p-0 [--gap:4px] [--need:var(--need-phone)] sm:gap-1.5 sm:[--gap:6px] sm:[--need:var(--need-wide)] " +
+  "grid-cols-[repeat(auto-fill,minmax(max(var(--need),calc((100%-4*var(--gap))/5-0.1px)),1fr))]";
+
+/** The width a chip needs for an amount this long, with a little room either side. */
+function widthNeeded(characters: number): CSSProperties {
+  return {
+    "--need-phone": `${characters * 7.8 + 8}px`,
+    "--need-wide": `${characters * 8.4 + 12}px`
+  } as CSSProperties;
+}
+
 /**
  * One chip per person the viewer isn't square with: avatar, name, and a compact
  * signed amount ("+28.79"). People the viewer owes get the darker tile. Meant to
@@ -24,10 +40,12 @@ export type PersonChipsProps = {
  */
 export function PersonChips({ chips, members, currency, onSelect, selectedId }: PersonChipsProps) {
   const byId = new Map(members.map((m) => [m.id, m]));
+  const longest = Math.max(0, ...chips.map((c) => formatMoney(c.cents, { currency, compact: true }).length));
   return (
     <ul
       aria-label="Balances by person, press to filter"
-      className="m-0 grid list-none grid-cols-5 gap-1 p-0 sm:gap-1.5"
+      className={list}
+      style={widthNeeded(longest)}
     >
       {chips.map((chip) => {
         const member = byId.get(chip.memberId);
