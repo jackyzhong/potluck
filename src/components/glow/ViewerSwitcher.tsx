@@ -17,11 +17,13 @@ export type ViewerSwitcherProps = {
   onOpenChange: (open: boolean) => void;
   /** Opens the member management UI once the menu has closed and focus is back on the trigger. */
   onManageMembers: () => void;
+  /** Likewise for changing the group's currency. */
+  onChangeCurrency: () => void;
   /** Auto-opened first-visit prompt mode (Boards 07/08/15/16). */
   promptMode?: boolean;
 };
 
-export function ViewerSwitcher({ open, onOpenChange, onManageMembers, promptMode = false }: ViewerSwitcherProps) {
+export function ViewerSwitcher({ open, onOpenChange, onManageMembers, onChangeCurrency, promptMode = false }: ViewerSwitcherProps) {
   const { status, viewer, viewerId, pickable, setViewer } = useViewer();
   const { slots, totals, currency } = useGlowData();
   const phone = useIsPhone();
@@ -69,6 +71,10 @@ export function ViewerSwitcher({ open, onOpenChange, onManageMembers, promptMode
     },
     onManage: () => {
       afterClose.current = onManageMembers;
+      onOpenChange(false);
+    },
+    onChangeCurrency: () => {
+      afterClose.current = onChangeCurrency;
       onOpenChange(false);
     },
     theme,

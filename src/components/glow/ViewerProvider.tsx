@@ -25,6 +25,7 @@ import {
 } from "react";
 import { memberSlots, type AvatarSlot } from "@/src/lib/glow/avatar";
 import { homeGroupData } from "@/src/lib/glow/conversion";
+import type { GroupCurrency } from "@/src/lib/glow/groupCurrency";
 import {
   heroCounts,
   memberTotals,
@@ -134,11 +135,13 @@ export type GlowDataState = {
   data: GroupData;
   /**
    * The same rows as the database holds them, amounts in the currency each
-   * expense was entered in. For editing, copying and undoing; never for sums.
+   * one was entered in. For editing, copying and undoing; never for sums.
    */
-  stored: { expenses: Expense[]; splits: Split[] };
+  stored: { expenses: Expense[]; splits: Split[]; payments: Payment[] };
   /** The group's home currency. */
   currency: string;
+  /** The same, with the ones it had before and the rates between them. */
+  groupCurrency: GroupCurrency;
   /** Avatar colour slot per member, counting archived members. */
   slots: Map<string, AvatarSlot>;
   /** paid / share / sent / received / net per member. Doesn't depend on the viewer. */
@@ -172,8 +175,8 @@ export function useGlowData(): GlowDataState {
 
 export type ViewerProviderProps = {
   ledgerId: string;
-  /** The group's home currency (`ledgers.base_currency`). */
-  currency: string;
+  /** From the `ledgers` row. Keep it the same object between renders. */
+  currency: GroupCurrency;
   /** `users` rows. Pass every member, archived ones too. */
   users: GlowMember[];
   expenses: Expense[];
@@ -185,7 +188,7 @@ export type ViewerProviderProps = {
 
 export function ViewerProvider({
   ledgerId,
-  currency,
+  currency: groupCurrency,
   users,
   expenses,
   splits,
@@ -214,10 +217,10 @@ export function ViewerProvider({
   const slots = useMemo(() => memberSlots(users), [users]);
   const data = useMemo<GroupData>(
     () =>
-      homeGroupData({ homeCurrency: currency, memberOrder: members.map((m) => m.id), expenses, splits, payments }),
-    [currency, members, expenses, splits, payments]
+      homeGroupData({ currency: groupCurrency, memberOrder: members.map((m) => m.id), expenses, splits, payments }),
+    [groupCurrency, members, expenses, splits, payments]
   );
-  const stored = useMemo(() => ({ expenses, splits }), [expenses, splits]);
+  const stored = useMemo(() => ({ expenses, splits, payments }), [expenses, splits, payments]);
   const totals = useMemo(() => memberTotals(data), [data]);
   const groupSpentCents = useMemo(
     () => data.expenses.reduce((sum, e) => sum + e.amount_cents, 0),
@@ -273,8 +276,19 @@ export function ViewerProvider({
   );
 
   const glowData = useMemo<GlowDataState>(
-    () => ({ ledgerId, data, stored, currency, slots, totals, groupSpentCents, forViewer, waitingIds }),
-    [ledgerId, data, stored, currency, slots, totals, groupSpentCents, forViewer, waitingIds]
+    () => ({
+      ledgerId,
+      data,
+      stored,
+      currency: groupCurrency.home,
+      groupCurrency,
+      slots,
+      totals,
+      groupSpentCents,
+      forViewer,
+      waitingIds
+    }),
+    [ledgerId, data, stored, groupCurrency, slots, totals, groupSpentCents, forViewer, waitingIds]
   );
 
   return (

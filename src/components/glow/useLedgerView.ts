@@ -98,7 +98,7 @@ export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean 
               payeeId: ev.payment.payee_id,
               note: ev.payment.note,
               totalCents: ev.payment.amount_cents,
-              original: null,
+              original: ev.payment.original,
               involved: false,
               impactCents: null,
               balanceAfterCents: 0

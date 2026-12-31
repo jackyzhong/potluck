@@ -19,6 +19,7 @@ export function undoSnapshot(expense: Expense, splits: readonly Split[]) {
     amountCents: expense.amount_cents,
     currency: expense.original_currency,
     conversion: conversion && { kind: "stored" as const, ...conversion },
+    homeCurrency: expense.base_currency ?? null,
     createdAt: expense.created_at,
     splitMode: expense.split_mode ?? null,
     createdBy: expense.created_by ?? null,

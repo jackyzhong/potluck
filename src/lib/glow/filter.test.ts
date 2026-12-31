@@ -5,6 +5,7 @@ import {
   NO_FILTER,
   amountQuery,
   filterLedger,
+  groupCurrency,
   homeGroupData,
   isFiltering,
   matchesQuery,
@@ -101,7 +102,7 @@ test("a viewer change clears everything except Involving me", () => {
 
 test("a foreign expense is found by what was paid and by what it came to", () => {
   const group = homeGroupData<Payment>({
-    homeCurrency: "CAD",
+    currency: groupCurrency({ base_currency: "CAD" }),
     memberOrder: ["u-sam", "u-priya"],
     expenses: [
       {

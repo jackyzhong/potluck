@@ -61,7 +61,10 @@ import {
   seedForMode,
   smallestUnit,
   splitTotals,
-  storedConversion,
+  conversionInHome,
+  groupRate,
+  groupRateDate,
+  isGroupCurrency,
   undoSnapshot,
   type ConversionChoice,
   type SaveSnapshot,
@@ -114,7 +117,11 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   const isPhone = useIsPhone();
   const toast = useToast();
   const { pending } = usePanelSession();
-  const { ledgerId, data, stored, currency: homeCurrency, slots } = useGlowData();
+  const { ledgerId, data, stored, groupCurrency, slots } = useGlowData();
+  // Taken once: if someone changes the group's currency while this is open, what
+  // is on screen stays in the old one, and is saved as such (`homeCurrency` below).
+  const [group] = useState(groupCurrency);
+  const homeCurrency = group.home;
   const { viewerId, pickable, members } = useViewer();
   const editing = editId !== undefined;
 
@@ -130,7 +137,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
       expense,
       splits: stored.splits.filter((s) => s.expense_id === editId),
       day: dayString(new Date(expense.created_at)),
-      conversion: storedConversion(expense),
+      conversion: conversionInHome(expense, group),
       counted: { totalCents: counted.amount_cents, splits: data.splits.filter((s) => s.expense_id === editId) }
     };
   });
@@ -303,18 +310,27 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   });
   // No connection to look a rate up with: go by the last one this group used.
   // The server looks up the real one when the expense is sent.
-  const lastRate = useMemo(
-    () => stored.expenses.find((e) => e.original_currency === currency && e.rate_source === "published" && e.exchange_rate),
-    [stored.expenses, currency]
-  );
+  const lastRate = useMemo(() => {
+    const last = stored.expenses.find(
+      (e) =>
+        e.original_currency === currency &&
+        (e.base_currency ?? group.first) === homeCurrency &&
+        e.rate_source === "published" &&
+        e.exchange_rate
+    );
+    if (last) {
+      return { rate: Number(last.exchange_rate), date: last.rate_date ?? dayString(new Date(last.created_at)) };
+    }
+    if (currency === homeCurrency || !isGroupCurrency(group, currency)) return null;
+    // One the group used as home itself.
+    return {
+      rate: groupRate(group, currency, homeCurrency),
+      date: groupRateDate(group, currency, homeCurrency) ?? dayString(new Date())
+    };
+  }, [stored.expenses, currency, group, homeCurrency]);
   const quote: RateQuote =
-    !editing && offline && published.status !== "ready" && lastRate?.exchange_rate
-      ? {
-          status: "ready",
-          rate: Number(lastRate.exchange_rate),
-          date: lastRate.rate_date ?? dayString(new Date(lastRate.created_at)),
-          estimate: true
-        }
+    !editing && offline && published.status !== "ready" && lastRate
+      ? { status: "ready", ...lastRate, estimate: true }
       : published;
   const baseCents = ((): number | null => {
     if (total === null) return null;
@@ -486,6 +502,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         amountCents: total,
         currency,
         conversion: choice,
+        homeCurrency,
         createdAt,
         splitMode: mode,
         // "Added by" names whoever first added it; the database ignores this on edit.

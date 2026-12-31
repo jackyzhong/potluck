@@ -15,17 +15,22 @@ export type Expense = {
   amount_cents: number;
   original_currency: string;
   /**
-   * The total in the group's home currency, fixed when the expense was saved.
+   * The total in `base_currency`, fixed when the expense was saved.
    * The four conversion columns are set together. All null means the expense
-   * counts as entered: it is in the home currency already, or it is a foreign
+   * counts as entered: it is in that currency already, or it is a foreign
    * expense from before exchange rates existed, which was counted one for one.
    */
   base_amount_cents?: number | null;
-  /** Home-currency units per one unit of `original_currency`. */
+  /** Units of `base_currency` per one unit of `original_currency`. */
   exchange_rate?: number | null;
   rate_source?: RateSource | null;
   /** The day a published rate is from ("2026-09-18"). Null for a manual one. */
   rate_date?: string | null;
+  /**
+   * The group's home currency when this was saved, which the group may have
+   * changed since. Null means the first one it had. See glow/groupCurrency.ts.
+   */
+  base_currency?: string | null;
   created_at: string;
   /** Goes up on every edit, so a save can tell whether someone else got there first. */
   version?: number;

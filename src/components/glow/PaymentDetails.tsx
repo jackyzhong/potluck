@@ -30,7 +30,7 @@ export function PaymentDetails({ id }: { id: string }) {
   const hydrated = useHydrated();
   const nav = usePanelNav();
   const toast = useToast();
-  const { ledgerId, data, currency: baseCurrency, slots, forViewer, waitingIds } = useGlowData();
+  const { ledgerId, data, stored, currency, slots, forViewer, waitingIds } = useGlowData();
   const { viewer, viewerId, members } = useViewer();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,9 @@ export function PaymentDetails({ id }: { id: string }) {
 
   const [deleted, setDeleted] = useState(false);
   const { dispatch } = nav;
+  // `payment` counts in the home currency; `entered` is the row as it was saved.
   const payment = data.payments.find((p) => p.id === id);
+  const entered = stored.payments.find((p) => p.id === id);
   const gone = payment === undefined;
   useEffect(() => {
     if (deleted && gone) dispatch({ type: "deleted" });
@@ -48,7 +50,7 @@ export function PaymentDetails({ id }: { id: string }) {
     const t = window.setTimeout(() => dispatch({ type: "deleted" }), 4000);
     return () => window.clearTimeout(t);
   }, [deleted, dispatch]);
-  if (!payment) return null;
+  if (!payment || !entered) return null;
 
   const nameOf = (uid: string) => members.find((m) => m.id === uid)?.name ?? "Someone";
   const person = (memberId: string) => ({
@@ -58,7 +60,6 @@ export function PaymentDetails({ id }: { id: string }) {
   });
   const payer = person(payment.payer_id);
   const payee = person(payment.payee_id);
-  const currency = payment.original_currency || baseCurrency;
   const meta = detailsMeta(
     hydrated ? DAY.format(new Date(payment.created_at)) : "",
     payment.created_by,
@@ -71,14 +72,14 @@ export function PaymentDetails({ id }: { id: string }) {
     other && forViewer ? paymentPairRemaining(forViewer.pairs, other.id) : null;
 
   async function remove() {
-    if (busy || !payment) return;
+    if (busy || !payment || !entered) return;
     setBusy(true);
     setError(null);
     const snapshot = {
       payerId: payment.payer_id,
       payeeId: payment.payee_id,
-      amountCents: payment.amount_cents,
-      currency: payment.original_currency,
+      amountCents: entered.amount_cents,
+      currency: entered.original_currency,
       note: payment.note,
       createdAt: payment.created_at,
       createdBy: payment.created_by ?? null
@@ -124,8 +125,13 @@ export function PaymentDetails({ id }: { id: string }) {
     <>
       <div className="flex flex-col gap-0.5">
         <span className="text-[length:var(--text-detail-amount)] font-extrabold leading-[1.05] tracking-[-0.03em] tabular-nums">
-          <Money cents={payment.amount_cents} currency={currency} />
+          <Money cents={entered.amount_cents} currency={entered.original_currency} />
         </span>
+        {payment.original ? (
+          <span className="mt-1 font-bold">
+            Counts as <Money cents={payment.amount_cents} currency={currency} />
+          </span>
+        ) : null}
         {meta ? <span className="text-[length:var(--text-meta)] text-text-muted">{meta}</span> : null}
       </div>
 

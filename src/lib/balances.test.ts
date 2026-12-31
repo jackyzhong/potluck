@@ -9,17 +9,19 @@ import {
   type Debt,
   type Payment
 } from "./balances.ts";
-import { convertCents, homeGroupData, type HomeExpense } from "./glow/conversion.ts";
+import { convertCents, homeGroupData, type HomeExpense, type HomePayment } from "./glow/conversion.ts";
+import { groupCurrency } from "./glow/groupCurrency.ts";
 import type { Expense, Split } from "@/src/lib/types";
 
 type Ledger = {
   users: string[];
   expenses: HomeExpense[];
   splits: Split[];
-  payments: Payment[];
+  payments: HomePayment[];
 };
 
 const HOME = "CAD";
+const HOME_ONLY = groupCurrency({ base_currency: HOME });
 const RATES: Record<string, number> = { USD: 1.37, JPY: 0.0091 };
 
 /** A stored expense as the app saves it: foreign ones carry their converted total. */
@@ -108,7 +110,7 @@ function randomLedger(seed: number, withPayments: boolean): Ledger {
     }
   }
 
-  return { users, ...homeGroupData({ homeCurrency: HOME, memberOrder: users, expenses, splits, payments }) };
+  return { users, ...homeGroupData({ currency: HOME_ONLY, memberOrder: users, expenses, splits, payments }) };
 }
 
 const net = (l: Ledger) => getNetBalances(l.expenses, l.splits, l.payments);
@@ -116,13 +118,13 @@ const sumDebts = (debts: Debt[]) => debts.reduce((total, d) => total + d.amountC
 
 /** Turn each suggested transfer into the payment that settles it. */
 function payOff(ledger: Ledger, debts: Debt[]): Ledger {
-  const settlements: Payment[] = debts.map((debt, i) => ({
+  const settlements: HomePayment[] = debts.map((debt, i) => ({
     id: `settle${i}`,
     ledger_id: "L",
     payer_id: debt.debtorId,
     payee_id: debt.creditorId,
     amount_cents: debt.amountCents,
-    original_currency: HOME,
+    original: null,
     note: null,
     created_at: new Date(Date.UTC(2026, 5, 1)).toISOString()
   }));
@@ -226,7 +228,7 @@ test("a payment moves exactly its amount between two people", () => {
   const base: Ledger = {
     users: ["alice", "carol"],
     ...homeGroupData<Payment>({
-      homeCurrency: HOME,
+      currency: HOME_ONLY,
       memberOrder: ["alice", "carol"],
       expenses: [stored({ id: "e1", payer_id: "carol", amount_cents: 2000, original_currency: "CAD" })],
       splits: [{ expense_id: "e1", user_id: "alice", amount_cents: 2000 }],
@@ -268,7 +270,7 @@ test("paying someone you owe nothing makes them your debtor", () => {
         payer_id: "alice",
         payee_id: "bob",
         amount_cents: 1500,
-        original_currency: "CAD",
+        original: null,
         note: "spotted you",
         created_at: "2026-02-01T00:00:00.000Z"
       }
@@ -293,7 +295,7 @@ test("a member's payments appear on the correct side of their breakdown", () => 
         payer_id: "alice",
         payee_id: "bob",
         amount_cents: 1500,
-        original_currency: "CAD",
+        original: null,
         note: "rent",
         created_at: "2026-02-01T00:00:00.000Z"
       }
@@ -321,7 +323,7 @@ test("mixed currencies conserve money", () => {
   const ledger: Ledger = {
     users: ["alice", "bob"],
     ...homeGroupData<Payment>({
-      homeCurrency: HOME,
+      currency: HOME_ONLY,
       memberOrder: ["alice", "bob"],
       expenses: [stored({ id: "e1", payer_id: "alice", amount_cents: 16344, original_currency: "USD" })],
       splits: [

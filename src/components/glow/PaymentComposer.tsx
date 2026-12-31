@@ -20,6 +20,8 @@ import {
   paymentProblem
 } from "@/src/lib/glow/payment";
 import { filterAmountInput } from "@/src/lib/glow/composer";
+import { convertCents } from "@/src/lib/glow/conversion";
+import { groupRate, isGroupCurrency } from "@/src/lib/glow/groupCurrency";
 import { formatMoney } from "@/src/lib/glow/money";
 import type { Payment } from "@/src/lib/glow/ledger";
 import { Avatar } from "./Avatar";
@@ -39,16 +41,25 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   const refresh = useGroupRefresh();
   const nav = usePanelNav();
   const { pending } = usePanelSession();
-  const { ledgerId, data, currency: baseCurrency, slots } = useGlowData();
+  const { ledgerId, stored, currency: currentHome, groupCurrency, slots } = useGlowData();
   const { viewer, members } = useViewer();
   const uid = useId();
   const discardWrapRef = useRef<HTMLDivElement>(null);
 
   // Taken once, like the expense form: the payment being edited must not change,
   // or vanish and turn this into a new payment, when a live update arrives.
-  const [existing] = useState(() => (paymentId ? data.payments.find((p) => p.id === paymentId) : undefined));
-  const currencyCode = existing?.original_currency ?? baseCurrency;
+  const [existing] = useState(() => (paymentId ? stored.payments.find((p) => p.id === paymentId) : undefined));
+  // Taken once as well: an amount already typed is in the currency that was showing.
+  const [currencyCode] = useState(existing?.original_currency ?? currentHome);
   const decimals = currencyDecimals(currencyCode);
+  /** What it does to the balance, which is in the group's currency now. */
+  const inHome = (cents: number) => {
+    const known = isGroupCurrency(groupCurrency, currencyCode);
+    const rate = known ? groupRate(groupCurrency, currencyCode, currentHome) : 1;
+    return known
+      ? formatMoney(convertCents(cents, rate, currencyCode, currentHome), { currency: currentHome })
+      : formatMoney(cents, { currency: currencyCode });
+  };
 
   const [initial] = useState(() => {
     const prefill = existing ? null : peekPaymentPrefill();
@@ -88,7 +99,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
     note !== initial.note ||
     date !== initial.date;
   // Deleted by someone else while this form was open. It stays until it's closed.
-  const gone = existing !== undefined && savedId === null && !data.payments.some((p) => p.id === existing.id);
+  const gone = existing !== undefined && savedId === null && !stored.payments.some((p) => p.id === existing.id);
   usePanelDirty((dirty || gone) && savedId === null, paymentId);
 
   // Move focus onto the safe "Keep editing" choice when inline Discard appears.
@@ -113,9 +124,9 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   const { dispatch } = nav;
   useEffect(() => {
     if (!saved) return;
-    const row = data.payments.find((p) => p.id === saved.id);
+    const row = stored.payments.find((p) => p.id === saved.id);
     if (row && saved.arrived(row)) dispatch({ type: "saved", id: saved.id, waiting: saved.waiting });
-  }, [saved, data.payments, dispatch]);
+  }, [saved, stored.payments, dispatch]);
   useEffect(() => {
     if (!savedId) return;
     const t = window.setTimeout(() => dispatch({ type: "saved", id: savedId }), 4000);
@@ -328,7 +339,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
             detail={
               <>
                 You&apos;ll be owed{" "}
-                <strong className="tabular-nums">{formatMoney(liveImpact.cents, { currency: currencyCode })}</strong>{" "}
+                <strong className="tabular-nums">{inHome(liveImpact.cents)}</strong>{" "}
                 more
               </>
             }
@@ -341,7 +352,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
             detail={
               <>
                 You&apos;ll be owed{" "}
-                <strong className="tabular-nums">{formatMoney(liveImpact.cents, { currency: currencyCode })}</strong>{" "}
+                <strong className="tabular-nums">{inHome(liveImpact.cents)}</strong>{" "}
                 less
               </>
             }

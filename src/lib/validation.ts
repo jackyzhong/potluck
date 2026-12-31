@@ -137,6 +137,12 @@ export type ExpenseInput = {
   currency: string;
   /** Null for an expense in the group's own currency. */
   conversion: ConversionInput | null;
+  /**
+   * The home currency the form was showing, which `conversion` is into. It can
+   * have changed by the time this arrives. Left out, it is the group's current
+   * one; for an Undo, the first one the group had, as in the database.
+   */
+  homeCurrency?: string | null;
   createdAt: string;
   /** Null when the caller sends no mode (the current form), stored as null. */
   splitMode: SplitMode | null;
@@ -208,6 +214,8 @@ export function parseExpenseInput(input: unknown): Parsed<ExpenseInput> {
 
   const conversion = parseConversion(raw.conversion);
   if (!conversion.ok) return conversion;
+  const homeCurrency = raw.homeCurrency == null ? null : currency(raw.homeCurrency);
+  if (raw.homeCurrency != null && !homeCurrency) return fail("Invalid request.");
 
   const createdAt = timestamp(raw.createdAt);
   if (!createdAt) return fail("Enter a valid date.");
@@ -281,6 +289,7 @@ export function parseExpenseInput(input: unknown): Parsed<ExpenseInput> {
       amountCents,
       currency: code,
       conversion: conversion.value,
+      homeCurrency,
       createdAt,
       splitMode,
       createdBy,

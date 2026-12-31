@@ -18,6 +18,7 @@ import { RightPanel } from "@/src/components/glow/RightPanel";
 import { ShareOfSpendCard } from "@/src/components/glow/ShareOfSpendCard";
 import { ToastProvider } from "@/src/components/glow/ToastProvider";
 import { ViewerProvider } from "@/src/components/glow/ViewerProvider";
+import { groupCurrency } from "@/src/lib/glow/groupCurrency";
 import { useOffline } from "@/src/lib/offline/connection";
 import { confirmSent, useSent, useWaiting } from "@/src/lib/offline/outbox";
 import { withWaiting } from "@/src/lib/offline/waiting";
@@ -48,7 +49,7 @@ export function GroupView({ group: given, channel, savedAt = null }: GroupViewPr
     [group, waiting, sent]
   );
   const waitingIds = useMemo(() => withWaiting(group, waiting).waitingIds, [group, waiting]);
-  const currency = ledger.base_currency || "CAD";
+  const currency = useMemo(() => groupCurrency(ledger), [ledger]);
 
   // Load the rows that have what was just sent. If that fails, `offline` turns
   // true, and this tries again once it is false.
@@ -87,7 +88,7 @@ export function GroupView({ group: given, channel, savedAt = null }: GroupViewPr
               slug={ledger.slug}
               title={ledger.title}
               emoji={ledger.emoji || "🍲"}
-              baseCurrency={currency}
+              baseCurrency={currency.home}
               users={users}
               notice={
                 <>

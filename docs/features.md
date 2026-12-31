@@ -125,10 +125,10 @@ With Simplify Debts on, the suggested transfers are not raw pairwise debts.
 Settling a simplified transfer is still correct — the arithmetic does not care
 — and is the point of simplification.
 
-**Currency.** Payments are recorded in the group's home currency only; the
-server refuses any other. Paying someone back in another currency is the next
-step (see [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) §1.6). Editing an existing
-payment writes back that payment's own currency.
+**Currency.** A payment is recorded in the group's home currency at the time.
+If the home currency changes later, the payment keeps its own and counts at the
+group's rate (§5). Paying someone back in any other currency is the next step
+(see [KNOWN-ISSUES.md](./KNOWN-ISSUES.md) §1.6).
 
 **History.** Payments appear in the Activity ledger alongside expenses, in one
 chronological order, tagged "Payment" and phrased from the viewer's side
@@ -196,8 +196,9 @@ up to 50).
 
 ## 5. Feature: Expenses in other currencies
 
-**Principle:** a group has one **home currency**, chosen when it is created, and
-every balance is in it. An expense can be entered in any of the 51 currencies in
+**Principle:** a group has one **home currency** at a time, and every balance is
+in it. It is chosen when the group is created and can be changed whenever the
+group likes. An expense can be entered in any of the 51 currencies in
 `src/lib/currencies.ts`; it is converted when it is saved, and the result is
 stored with it.
 
@@ -236,6 +237,24 @@ currency at today's rate.
 **Showing one.** The ledger shows the home-currency total with the original
 amount beneath it; details lead with the original amount, then what it counts
 as and why. Search finds an expense by either amount, or by currency code.
+
+**Changing the home currency.** Press the currency beside "Group spent", or
+"Group currency" in the menu under your name. Pick a currency, see what your
+balance and the group's total become, and press "Change to USD". It changes for
+everyone in the group, and open pages follow.
+
+* **Nothing recorded is rewritten.** Expenses and payments keep the amount and
+  currency they were entered in, so changing back gives exactly the figures
+  there were before.
+* **The rate is the group's own.** It is looked up the first time the group uses
+  a currency, then kept, so balances don't move from day to day and going there
+  and back costs nothing. "Use today's rate" looks it up again, for example when
+  the group gets home weeks later.
+* **What was paid in the new currency counts as exactly that.** US$50 is US$50
+  in a group that has changed to USD.
+* **A form that was open during a change** keeps the currency it was opened in,
+  and is saved in it. So does an entry waiting to be sent (§12).
+* It needs a connection.
 
 **Old expenses.** A foreign expense saved before rates existed still counts one
 for one, and says so (KNOWN-ISSUES §1.7).

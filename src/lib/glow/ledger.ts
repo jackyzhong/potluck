@@ -16,22 +16,22 @@
 
 import type { Expense, Split } from "@/src/lib/types";
 import { getMemberBreakdown, type Payment } from "../balances.ts";
-import type { HomeExpense, OriginalAmount } from "./conversion.ts";
+import type { HomeExpense, HomePayment, OriginalAmount } from "./conversion.ts";
 
-export type { Expense, HomeExpense, Split, Payment };
+export type { Expense, HomeExpense, HomePayment, Split, Payment };
 
 /** One group's rows in its home currency. Build it with `homeGroupData`. */
 export type GroupData = {
   memberOrder: string[];
   expenses: HomeExpense[];
   splits: Split[];
-  payments: Payment[];
+  payments: HomePayment[];
 };
 
 /** Everything the ledger knows about one money event, oldest-first. */
 export type LedgerEvent =
   | { kind: "expense"; expense: HomeExpense; shares: Record<string, number> }
-  | { kind: "payment"; payment: Payment };
+  | { kind: "payment"; payment: HomePayment };
 
 // ---------- events ----------
 
@@ -141,7 +141,7 @@ export type LedgerRow = {
   payeeId: string | null;
   note: string | null;
   totalCents: number;
-  /** What a foreign expense was entered as. Null for payments and home-currency expenses. */
+  /** What was entered, when that was in another currency. Null for one in the home currency. */
   original: OriginalAmount | null;
   involved: boolean;
   /** The viewer's signed impact, or null when not involved (counts as 0). */
@@ -187,7 +187,7 @@ export function viewerLedger(data: GroupData, viewerId: string): LedgerRow[] {
       payeeId: p.payee_id,
       note: p.note,
       totalCents: p.amount_cents,
-      original: null,
+      original: p.original,
       involved: imp !== null,
       impactCents: imp,
       balanceAfterCents: balance

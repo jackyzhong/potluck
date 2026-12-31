@@ -19,6 +19,7 @@ import { Money } from "./Money";
 import { ExpenseComposer } from "./ExpenseComposer";
 import { useGlowData, useViewer } from "./ViewerProvider";
 import { AddPayment, PaymentOr, useIsPayment } from "./PaymentPanel";
+import { HomeCurrencyPanel } from "./HomeCurrencyPanel";
 import { ManageMembersPanel } from "./ManageMembersPanel";
 import { usePanelNav } from "./usePanel";
 import type { PanelLayout, PanelState } from "@/src/lib/glow/panel";
@@ -95,6 +96,8 @@ export function usePanelTitle(state: PanelState): string {
       return "Add payment";
     case "members":
       return "Manage members";
+    case "currency":
+      return "Group currency";
     case "edit":
       return isPayment ? "Edit payment" : "Edit expense";
     case "details": {
@@ -193,6 +196,8 @@ export function PanelBody({ state }: { state: PanelState }) {
       return <AddPayment />;
     case "members":
       return <ManageMembersPanel />;
+    case "currency":
+      return <HomeCurrencyPanel />;
     case "add":
       return <ExpenseComposer />;
     case "edit":

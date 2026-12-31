@@ -2,7 +2,7 @@
 // currency: `homeGroupData` (glow/conversion.ts) converts the rows first, and
 // `HomeExpense` is the type that proves it was done.
 
-import type { HomeExpense } from "./glow/conversion.ts";
+import type { HomeExpense, HomePayment } from "./glow/conversion.ts";
 import type { Split } from "@/src/lib/types";
 
 export type Debt = {
@@ -71,7 +71,7 @@ function indexSplitsByExpense(splits: Split[]): Map<string, Split[]> {
 export function getUnsimplifiedDebts(
   expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[]
+  payments: HomePayment[]
 ): Debt[] {
   // graph[debtor][creditor] = amount
   const graph: Record<string, Record<string, number>> = {};
@@ -129,7 +129,7 @@ export function getUnsimplifiedDebts(
 export function getNetBalances(
   expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[]
+  payments: HomePayment[]
 ): Record<string, number> {
   const balances: Record<string, number> = {};
   const splitsByExpense = indexSplitsByExpense(splits);
@@ -162,7 +162,7 @@ export function getMemberBreakdown(
   userId: string,
   expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[]
+  payments: HomePayment[]
 ): MemberBreakdown {
   const splitsByExpense = indexSplitsByExpense(splits);
 
@@ -238,7 +238,7 @@ export function getMemberBreakdown(
 export function getSimplifiedDebts(
   expenses: HomeExpense[],
   splits: Split[],
-  payments: Payment[]
+  payments: HomePayment[]
 ): Debt[] {
   const balances = getNetBalances(expenses, splits, payments);
 

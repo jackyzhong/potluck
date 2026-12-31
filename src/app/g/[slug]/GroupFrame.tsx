@@ -77,7 +77,7 @@ export default function GroupFrame({
     setViewerOpen(next);
   };
   // Add expense and Manage members open the right panel, not old modals.
-  const { openAdd, openMembers } = usePanelNav();
+  const { openAdd, openMembers, openCurrency } = usePanelNav();
   const openPayment = useOpenPayment(); // Add payment and P open the right panel (T15)
   const { filter } = useFilters();
   const filteringPhone =
@@ -96,7 +96,8 @@ export default function GroupFrame({
           open: effectiveViewerOpen,
           onOpenChange: handleViewerOpenChange,
           promptMode: promptOpen && !viewerOpen,
-          onManageMembers: openMembers
+          onManageMembers: openMembers,
+          onChangeCurrency: openCurrency
         }}
       />
       {notice}

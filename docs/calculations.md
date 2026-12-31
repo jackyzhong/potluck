@@ -29,7 +29,30 @@ share(M)          = M's part of base_amount_cents, in proportion to M's stored s
 - The multiplication uses `BigInt` with the rate held to 12 decimals, so no float rounding.
 - `splits.amount_cents` always adds up to `amount_cents`, both in the original currency.
 - An expense with no `base_amount_cents` counts as entered: it is in the home currency, or it is an old foreign one that counts 1:1.
+- `base_amount_cents` is in the home currency the expense was saved under, `base_currency` (null means the group's first one).
 - How many decimals a currency has comes from `src/lib/currencies.ts` (yen 0, dollars 2), never from `Intl`, whose answer differs between versions for some currencies. It decides what a stored integer means, so never change it for a currency in use.
+
+### After the home currency has changed
+
+Changing it updates the group and none of its rows. The group keeps one rate for each currency it has used, all measured from its **first** currency (`ledgers.home_rates`):
+
+```
+rate(first → X)  = home_rates[X].rate            (1 for the first currency)
+rate(A → B)      = rate(first → B) / rate(first → A)
+```
+
+`homeGroupData()` then works out what each row counts as in the home currency H:
+
+```
+expense paid in H            amount_cents, exactly as entered
+expense stored in H          base_amount_cents (or amount_cents, if it has none), exactly as stored
+any other expense            its stored total × rate(base_currency → H), rounded half up
+payment made in H            amount_cents, exactly as entered
+any other payment            amount_cents × rate(original_currency → H), rounded half up
+```
+
+- Every figure is worked out from the stored row, never from another converted figure. So the order and number of changes make no difference, and going back gives the original cents.
+- Rows are rounded one at a time, and one currency's typed or day-of rate differs from the group's rate. Balances still add up to zero in every currency, but a group that is exactly settled in one can be a little off in another (KNOWN-ISSUES 1.8).
 
 ## Core definitions
 

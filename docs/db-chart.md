@@ -29,7 +29,9 @@ The "Global Registry" for all Potluck groups. Every row represents a unique even
 | `id` | UUID | PK, Default: gen_random_uuid() | Unique identifier for the group. |
 | `slug` | TEXT | NOT NULL, unique by its letters, Default: new_ledger_slug() | The words in the group's link, e.g. `otter-lantern-maple-brave`. |
 | `title` | TEXT | NOT NULL | Display name (e.g., "Japan 2026"). |
-| `base_currency` | TEXT | NOT NULL, Default: 'CAD' | The group's home currency: every balance and payment is in it. Set when the group is created; don't change it afterwards (KNOWN-ISSUES 4.3). |
+| `base_currency` | TEXT | NOT NULL, Default: 'CAD' | The group's home currency: every balance and payment is in it. Changed only by `change_home_currency()`, which also keeps the two columns below right. |
+| `first_currency` | TEXT | Optional | The home currency the group started with, which `home_rates` are measured from. Null until the home currency is first changed. |
+| `home_rates` | JSONB | NOT NULL, Default: '{}' | The group's rate for every other home currency it has had: units of it per one of `first_currency`, and the day it is from. E.g. `{"USD": {"rate": 0.6944, "date": "2026-12-30"}}`. |
 | `emoji` | TEXT | Optional | Emoji chosen by the organizer to represent the group. |
 | `simplify_debts` | BOOLEAN | NOT NULL, Default: true | Whether the Balances tab collapses debts into the fewest possible transfers. It belongs to the ledger rather than to a viewer, so toggling it changes the view for everyone in the group; other viewers see the change live. |
 | `revision` | BIGINT | NOT NULL, Default: 1 | Goes up on every change to the group, its members, expenses or payments (triggers). Open pages compare it to know when to reload. |
@@ -69,8 +71,9 @@ Records the act of spending money.
 | `description` | TEXT | Optional | Note (e.g., "Dinner at 7-Eleven"). The app shows "Untitled Expense" when it is missing. |
 | `amount_cents` | BIGINT | NOT NULL | Total cost as entered, in the smallest unit of `original_currency` (cents, or whole yen). |
 | `original_currency`| TEXT | NOT NULL, Default: 'CAD' | Currency used at point of sale. |
-| `base_amount_cents` | BIGINT | Optional, > 0 | What the expense counts as, in the smallest unit of the group's home currency. Fixed when the expense is saved. |
-| `exchange_rate` | NUMERIC | Optional, > 0 | Home currency per one unit of `original_currency`. |
+| `base_amount_cents` | BIGINT | Optional, > 0 | What the expense counts as, in the smallest unit of `base_currency`. Fixed when the expense is saved. |
+| `base_currency` | TEXT | Optional | The home currency when the expense was saved, which `base_amount_cents` is in. Null means the group's first one. |
+| `exchange_rate` | NUMERIC | Optional, > 0 | `base_currency` per one unit of `original_currency`. |
 | `rate_source` | TEXT | Optional, 'published' or 'manual' | Whether the rate was looked up, or worked out from a total somebody typed. |
 | `rate_date` | DATE | Optional | The day a published rate is from. Null for a manual one. |
 | `version` | INTEGER | NOT NULL, Default: 1 | Goes up on every edit (trigger). `save_expense_if_unchanged()` refuses an edit that started from an older one. `payments` has the same column. |
@@ -120,8 +123,8 @@ being shared out.
 | `ledger_id` | UUID | FK -> ledgers.id, ON DELETE CASCADE | Group this settlement belongs to. Held directly on the row, unlike `splits`. |
 | `payer_id` | UUID | FK -> users.id, NOT NULL | The member who handed money over. |
 | `payee_id` | UUID | FK -> users.id, NOT NULL | The member who received it. |
-| `amount_cents` | BIGINT | NOT NULL, CHECK (> 0) | Amount settled, in cents. Home currency only for now — see KNOWN-ISSUES 1.6. |
-| `original_currency`| TEXT | NOT NULL, Default: 'CAD' | Present for symmetry with `expenses`; the app only writes the group's home currency. |
+| `amount_cents` | BIGINT | NOT NULL, CHECK (> 0) | Amount settled, in the smallest unit of `original_currency`. |
+| `original_currency`| TEXT | NOT NULL, Default: 'CAD' | The group's home currency when the payment was recorded (KNOWN-ISSUES 1.6). Counts at the group's rate after a change. |
 | `note` | TEXT | Optional | Free-text note. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, Default: NOW() | When the payment happened. Drives ordering in the Activity list. |
 | `created_by` | UUID | FK -> users.id, Optional | The member who recorded the payment ("added by" in details). Null on older rows. |
@@ -197,6 +200,10 @@ So access control lives in that code, not in policies:
   membership and that the shares sum to the total. The converted total and
   rate are optional arguments, refused for an expense in the home currency.
   Only the secret key can execute it.
+- **The home currency is changed by `change_home_currency()`**, which updates
+  only the `ledgers` row: the currency, the first currency and any new rate. It
+  refuses a currency the group has no rate for, and does nothing when somebody
+  else changed the currency first. Only the secret key can execute it.
 - **Groups are created by `create_ledger()`**, which inserts the ledger and
   its initial members in one transaction (the creator first in ledger order)
   and returns both ids. Only the secret key can execute it.

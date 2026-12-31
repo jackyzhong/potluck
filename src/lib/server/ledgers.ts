@@ -1,19 +1,19 @@
 import "server-only";
 
 import type { Payment } from "@/src/lib/glow/ledger";
+import type { CurrencyColumns } from "@/src/lib/glow/groupCurrency";
 import type { GlowMember } from "@/src/lib/glow/viewer";
 import type { Expense, Split } from "@/src/lib/types";
 import { bucketsFor } from "@/src/lib/rateLimit";
 import { visitorId } from "./rate-limit";
 import { db } from "./supabase";
 
-export type LedgerRow = {
+export type LedgerRow = CurrencyColumns & {
   id: string;
   /** The words in the group's link. */
   slug: string;
   title: string;
   emoji: string | null;
-  base_currency: string | null;
   simplify_debts: boolean;
   /** Goes up on every change to the group. */
   revision: number;

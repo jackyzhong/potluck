@@ -12,7 +12,7 @@ import {
   looksOff,
   rateDayText,
   rateText,
-  type StoredConversion
+  type HomeConversion
 } from "@/src/lib/glow/conversion";
 import { filterAmountInput } from "@/src/lib/glow/composer";
 import { formatMoney } from "@/src/lib/glow/money";
@@ -32,7 +32,7 @@ export type ConversionFieldProps = {
   /** The text in the field once someone has typed there. */
   typed: string | null;
   /** The conversion being kept, when `kind` is "keep". Null: counted one for one. */
-  stored: StoredConversion | null;
+  stored: HomeConversion | null;
   quote: RateQuote;
   /** The expense's day, and the viewer's own today, both "2026-09-18". */
   day: string;
