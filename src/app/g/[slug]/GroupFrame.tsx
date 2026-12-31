@@ -32,7 +32,6 @@ import { ShortcutFooter } from "@/src/components/glow/ShortcutFooter";
 import { usePanelNav } from "@/src/components/glow/usePanel";
 import { useOpenPayment } from "@/src/components/glow/paymentPrefill";
 import { useShortcuts } from "@/src/components/glow/useShortcuts";
-import { useAiLinkPrefill } from "@/src/components/glow/useAiLinkPrefill";
 import { useViewer } from "@/src/components/glow/ViewerProvider";
 
 type User = {
@@ -81,7 +80,6 @@ export default function GroupFrame({
   const filteringPhone =
     filter.query.trim() !== "" || filter.kind !== "all" || filter.personId !== null;
   useShortcuts({ tab, viewerMenuOpen: effectiveViewerOpen, setViewerMenuOpen: handleViewerOpenChange }); // T17
-  useAiLinkPrefill();
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg pb-[calc(88px+env(safe-area-inset-bottom))] text-text sm:pb-0">
