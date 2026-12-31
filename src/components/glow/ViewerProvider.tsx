@@ -147,7 +147,11 @@ export type GlowDataState = {
   groupSpentCents: number;
   /** Viewer-relative numbers, or null while there is no viewer. */
   forViewer: ViewerNumbers | null;
+  /** Rows that are only on this device so far. They count in every number above. */
+  waitingIds: ReadonlySet<string>;
 };
+
+const NOTHING_WAITING: ReadonlySet<string> = new Set();
 
 const ViewerContext = createContext<ViewerState | null>(null);
 const GlowDataContext = createContext<GlowDataState | null>(null);
@@ -175,6 +179,7 @@ export type ViewerProviderProps = {
   expenses: Expense[];
   splits: Split[];
   payments: Payment[];
+  waitingIds?: ReadonlySet<string>;
   children: ReactNode;
 };
 
@@ -185,6 +190,7 @@ export function ViewerProvider({
   expenses,
   splits,
   payments,
+  waitingIds = NOTHING_WAITING,
   children
 }: ViewerProviderProps) {
   const saved = useSyncExternalStore<Saved>(
@@ -267,8 +273,8 @@ export function ViewerProvider({
   );
 
   const glowData = useMemo<GlowDataState>(
-    () => ({ ledgerId, data, stored, currency, slots, totals, groupSpentCents, forViewer }),
-    [ledgerId, data, stored, currency, slots, totals, groupSpentCents, forViewer]
+    () => ({ ledgerId, data, stored, currency, slots, totals, groupSpentCents, forViewer, waitingIds }),
+    [ledgerId, data, stored, currency, slots, totals, groupSpentCents, forViewer, waitingIds]
   );
 
   return (

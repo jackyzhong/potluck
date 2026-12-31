@@ -67,6 +67,11 @@ function Row({
           >
             {item.title}
           </button>
+          {item.waiting ? (
+            <span className="shrink-0 rounded-[10px] bg-surface-muted-2 px-2 py-0.5 text-[length:var(--text-small)] font-semibold text-text">
+              Waiting to send
+            </span>
+          ) : null}
           {row.kind === "payment" ? (
             <>
               <span className="shrink-0 rounded-[10px] bg-positive-tag-bg px-2 py-0.5 text-[length:var(--text-small)] font-semibold text-positive-tag-fg">

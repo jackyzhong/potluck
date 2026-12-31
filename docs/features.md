@@ -314,7 +314,7 @@ a second later, without reloading.
 
 How a change reaches another page:
 
-1. A server action saves it. Triggers in the database raise the group's
+1. The server saves it. Triggers in the database raise the group's
    `revision` number.
 2. After replying, the server sends an empty "changed" message over Supabase
    Realtime (`src/lib/server/live.ts`).
@@ -398,3 +398,46 @@ pages and goes back to plain web pages the next time it opens Potluck.
 
 It is off under `npm run dev`. To try it: `npm run build && npm start`, open a
 group, then stop the server and reload.
+
+## 12. Feature: Adding offline
+
+A new expense or payment is never lost to a bad connection. If it can't be sent,
+Potluck keeps it on the device, shows it as "waiting to send", counts it in the
+balances, and sends it when there is a connection again.
+
+**How an entry gets saved**
+
+1. The browser gives it an id and puts it in the outbox, a list in the browser's
+   database (`src/lib/offline/outbox.ts`). That comes first, so closing Potluck
+   while it says "Saving…" loses nothing.
+2. It is sent to `POST /api/v1/groups/<id>/expenses` (or `/payments`). With no
+   answer in 8 seconds, or no connection, the form closes and the entry waits.
+3. What is waiting is sent oldest first when the connection returns, when
+   Potluck is opened or looked at again, and every 15 seconds in between.
+4. A sent entry leaves the outbox only when this device has loaded rows that
+   include it, so it can't vanish if the connection drops in between.
+
+**Sending twice is safe.** A phone often can't tell "it never arrived" from "it
+arrived and the reply was lost". Because the id is made on the device, the server
+recognises an entry it already has and answers "saved" without adding another.
+
+**When the server says no**, for example because somebody in the split was
+removed meanwhile, the entry stops counting in the balances. A notice shows it
+with the reason, and offers Try again and Delete.
+
+**One that can't go doesn't hold up the rest.** If the server can't take an entry
+now, for example because the exchange rate service is down, the others are sent
+and it is tried again later. Only "too many at once" (429) pauses everything.
+
+**Foreign expenses** can't look up a rate offline. They use the last published
+rate the group used for that currency, marked as an estimate, and the server
+looks up the real one when they are sent. Balances can move slightly then.
+
+**What it doesn't do**
+
+* Editing, deleting and changing members still need a connection. Two people
+  changing the same thing apart from each other needs somebody to choose, which
+  is left for the iPhone app ([roadmap.md](./roadmap.md) §6).
+* It can't send while Potluck is closed. Safari has no way to do that.
+* A waiting entry is on one device only, and is gone if that browser's data is
+  cleared. Potluck asks the browser to keep it.

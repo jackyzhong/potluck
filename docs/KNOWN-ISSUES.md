@@ -72,6 +72,37 @@ its own list. Also not reproduced on a device.
 **Next step:** keep the same list in a cookie set by the server, which that rule
 does not cover. Accounts ([roadmap.md](./roadmap.md) §4) are the full fix.
 
+### 4.6 An expense sent twice can bring back a deleted one · Known
+
+Someone adds an expense, it arrives, but the reply is lost, so their phone sends
+it again when it can. If anybody deletes that expense in between, the second copy
+adds it back, because deletes aren't remembered. The person can delete it again.
+
+**Next step:** remember deletes, which the iPhone app needs anyway
+([roadmap.md](./roadmap.md) §6).
+
+### 4.7 Entries made offline are only sent while Potluck is open · Known
+
+Safari can't send them in the background. The page says so, but a person who
+closes Potluck and doesn't open it again never sends them.
+
+### 4.8 A refused entry can't be edited · Known
+
+If the server refuses an entry that was added offline, the notice offers only Try
+again and Delete, so fixing it means deleting it and typing it again. That includes
+a split with somebody who was removed: adding the same name back makes a
+new person, so Try again is still refused.
+
+**Next step:** let the notice open the Add form filled in, as Duplicate does.
+
+### 4.9 Saving an edit has no time limit · Known
+
+New entries give up after 8 seconds and are kept. An edit goes through a server
+action, which can't be cancelled, so on a connection that hangs it says "Saving…"
+until the browser gives up. What was typed stays. Seen with a frozen server.
+
+**Next step:** move edits to `/api/v1`, as adding was.
+
 ## 5. Engineering & tooling
 
 ### 5.1 Test coverage stops at the balance math · Partly resolved

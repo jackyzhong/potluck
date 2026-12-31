@@ -1,6 +1,8 @@
 "use server";
 
-// Every write to a ledger goes through these actions.
+// Every change to a ledger goes through these actions, except adding expenses and
+// payments, which goes through the API (src/app/api/v1). Both share
+// src/lib/server/writes.ts.
 //
 // They are reachable by a direct POST from anyone, so each one treats all of
 // its arguments as untrusted: it parses them, and it scopes every row it
@@ -11,56 +13,30 @@
 // Each one also counts itself against the rate limits (src/lib/rateLimit.ts)
 // once its input is valid and before it touches the ledger.
 
-import { after } from "next/server";
-import {
-  convertCents,
-  currencyName,
-  impliedRate,
-  keptBaseCents,
-  storedConversion,
-  type StoredConversion
-} from "@/src/lib/glow/conversion";
-import { formatMoney } from "@/src/lib/glow/money";
-import { slowDownMessage, type RateLimitKind } from "@/src/lib/rateLimit";
-import { announceChange } from "@/src/lib/server/live";
-import { secondsToWait } from "@/src/lib/server/rate-limit";
-import { lookUpRate } from "@/src/lib/server/rates";
+import type { StoredConversion } from "@/src/lib/glow/conversion";
 import { db } from "@/src/lib/server/supabase";
-import type { Expense } from "@/src/lib/types";
 import {
-  LIMITS,
+  allMembers,
+  conversionArgs,
+  failed,
+  homeCurrencyOf,
+  insertExpense,
+  insertPayment,
+  paymentCurrencyProblem,
+  peopleOn,
+  rejected,
+  resolveConversion,
+  startWrite
+} from "@/src/lib/server/writes";
+import {
   isUuid,
   parseExpenseInput,
   parseMemberName,
   parsePaymentInput,
-  type ActionResult,
-  type ExpenseInput
+  type ActionResult
 } from "@/src/lib/validation";
 
 export type Member = { id: string; name: string; is_placeholder: boolean; archived_at: string | null };
-
-const SAVE_FAILED = "Something went wrong saving that. Please try again.";
-
-function rejected(error: string): ActionResult<never> {
-  return { ok: false, error };
-}
-
-function failed(context: string, error: unknown): ActionResult<never> {
-  console.error(`${context}:`, error);
-  return rejected(SAVE_FAILED);
-}
-
-/**
- * Call once the input is valid, before touching the ledger. Refuses the write
- * when there have been too many; otherwise open pages are told to look for
- * changes once this action has finished, whether or not it changed anything.
- */
-async function startWrite(kind: RateLimitKind, ledgerId: string): Promise<ActionResult<never> | null> {
-  const wait = await secondsToWait(kind, ledgerId);
-  if (wait > 0) return rejected(slowDownMessage(wait));
-  after(() => announceChange(ledgerId));
-  return null;
-}
 
 /**
  * The version an edit started from. Undefined (a page from before versions
@@ -78,25 +54,6 @@ const changedByOther = (what: "expense" | "payment", currentVersion: number): Ac
   error: `Someone changed this ${what} while you were editing it. Save again to replace their version, or close this to keep it.`,
   currentVersion
 });
-
-/** True when every id is a member of the ledger. */
-async function allMembers(ledgerId: string, userIds: string[]): Promise<boolean> {
-  const unique = [...new Set(userIds)];
-  const { count, error } = await db
-    .from("users")
-    .select("id", { count: "exact", head: true })
-    .eq("ledger_id", ledgerId)
-    .in("id", unique);
-  if (error) throw error;
-  return count === unique.length;
-}
-
-/** The currency the group settles in, or null when there is no such group. */
-async function homeCurrencyOf(ledgerId: string): Promise<string | null> {
-  const { data, error } = await db.from("ledgers").select("base_currency").eq("id", ledgerId).maybeSingle();
-  if (error) throw error;
-  return data ? String(data.base_currency) : null;
-}
 
 // --- Members ---------------------------------------------------------------
 
@@ -221,103 +178,18 @@ export async function restoreMember(ledgerId: unknown, memberId: unknown): Promi
 // --- Expenses --------------------------------------------------------------
 
 /**
- * What an expense counts as in the home currency, ready to store. Null means it
- * counts as entered. The browser only says which rate to use; the rate itself
- * is looked up or read back here, so the stored one is never the browser's word.
- */
-async function resolveConversion(
-  ledgerId: string,
-  expenseId: string | null,
-  expense: ExpenseInput,
-  home: string
-): Promise<ActionResult<StoredConversion | null>> {
-  const { conversion, currency, amountCents } = expense;
-  if (currency === home) return { ok: true, data: null };
-  if (!conversion) return rejected("Choose how to convert this expense.");
-
-  const checked = (value: StoredConversion): ActionResult<StoredConversion> => {
-    if (value.baseCents < 1 || value.rate <= 0) {
-      return rejected(`That comes to less than ${formatMoney(1, { currency: home })}.`);
-    }
-    if (value.baseCents > LIMITS.amountCents) return rejected("That amount is too large.");
-    return { ok: true, data: value };
-  };
-
-  switch (conversion.kind) {
-    case "published": {
-      const found = await lookUpRate(currency, home, conversion.day);
-      if (!found) {
-        return rejected(
-          `Couldn't get a rate for the ${currencyName(currency)}. Type what it came to in ${home} instead.`
-        );
-      }
-      return checked({
-        baseCents: convertCents(amountCents, found.rate, currency, home),
-        rate: found.rate,
-        source: "published",
-        rateDate: found.date
-      });
-    }
-
-    case "manual":
-      return checked({
-        baseCents: conversion.baseCents,
-        rate: impliedRate(amountCents, conversion.baseCents, currency, home),
-        source: "manual",
-        rateDate: null
-      });
-
-    case "keep": {
-      if (expenseId === null) return rejected("Invalid request.");
-      const { data, error } = await db
-        .from("expenses")
-        .select("amount_cents, original_currency, base_amount_cents, exchange_rate, rate_source, rate_date")
-        .eq("id", expenseId)
-        .eq("ledger_id", ledgerId)
-        .maybeSingle();
-      if (error) return failed("resolveConversion", error);
-      if (!data) return rejected("That expense no longer exists.");
-      const row = data as Pick<Expense, "amount_cents" | "original_currency"> & Parameters<typeof storedConversion>[0];
-      if (row.original_currency !== currency) return rejected("Choose how to convert this expense.");
-      const stored = storedConversion(row);
-      if (!stored) return { ok: true, data: null };
-      return checked({
-        ...stored,
-        baseCents: keptBaseCents(stored, row.amount_cents, amountCents, currency, home)
-      });
-    }
-
-    case "stored":
-      return checked({
-        baseCents: conversion.baseCents,
-        rate: conversion.rate,
-        source: conversion.source,
-        rateDate: conversion.rateDate
-      });
-  }
-}
-
-const conversionArgs = (c: StoredConversion | null) => ({
-  p_base_amount_cents: c?.baseCents ?? null,
-  p_exchange_rate: c?.rate ?? null,
-  p_rate_source: c?.source ?? null,
-  p_rate_date: c?.rateDate ?? null
-});
-
-/**
- * Create an expense (`expenseId` null) or replace one, together with its splits.
- * Returns the home-currency total that was stored, so the page can tell when
- * the refreshed rows show it.
+ * Change an expense, together with its splits. Adding one goes through
+ * createExpense() and the API instead. Returns the home-currency total that was
+ * stored, so the page can tell when the refreshed rows show it.
  */
 export async function saveExpense(
   ledgerId: unknown,
   expenseId: unknown,
   input: unknown,
-  /** Edits only: the `version` of the row the form was opened with. */
+  /** The `version` of the row the form was opened with. */
   expectedVersion?: unknown
 ): Promise<ActionResult<{ id: string; baseCents: number | null }>> {
-  if (!isUuid(ledgerId) || !isVersion(expectedVersion)) return rejected("Invalid request.");
-  if (expenseId !== null && !isUuid(expenseId)) return rejected("Invalid request.");
+  if (!isUuid(ledgerId) || !isUuid(expenseId) || !isVersion(expectedVersion)) return rejected("Invalid request.");
   const parsed = parseExpenseInput(input);
   if (!parsed.ok) return parsed;
   const expense = parsed.value;
@@ -352,7 +224,7 @@ export async function saveExpense(
     ...conversionArgs(conversion.data)
   };
   const { data, error } =
-    expenseId !== null && expectedVersion !== undefined
+    expectedVersion !== undefined
       ? await db.rpc("save_expense_if_unchanged", { p_expected_version: expectedVersion, ...args })
       : await db.rpc("save_expense", args);
 
@@ -409,19 +281,7 @@ export async function restoreExpense(
     if (!conversion.ok) return conversion;
   }
 
-  const { data, error } = await db.rpc("restore_expense", {
-    p_ledger_id: ledgerId,
-    p_expense_id: expenseId.toLowerCase(),
-    p_payer_id: expense.payerId,
-    p_description: expense.description,
-    p_amount_cents: expense.amountCents,
-    p_currency: expense.currency,
-    p_created_at: expense.createdAt,
-    p_splits: expense.splits.map((s) => ({ user_id: s.userId, amount_cents: s.amountCents, weight: s.weight })),
-    p_split_mode: expense.splitMode,
-    p_created_by: expense.createdBy,
-    ...conversionArgs(conversion.data)
-  });
+  const { data, error } = await insertExpense(ledgerId, expenseId, expense, conversion.data);
 
   if (error?.code === "P0002") return rejected("That group no longer exists.");
   if (error?.code === "22023") return rejected("Everyone on an expense must be in this group.");
@@ -431,56 +291,24 @@ export async function restoreExpense(
 
 // --- Payments --------------------------------------------------------------
 
-/**
- * Payments have no exchange rate, so one in another currency would count one
- * for one. The form only ever offers the home currency; this is the check that
- * holds for a direct POST. A payment already stored in another currency can
- * still be corrected in it. See KNOWN-ISSUES 1.6.
- */
-async function paymentCurrencyProblem(
-  ledgerId: string,
-  paymentId: string | null,
-  currency: string
-): Promise<string | null> {
-  const home = await homeCurrencyOf(ledgerId);
-  if (home === null) return "This group no longer exists.";
-  if (currency === home) return null;
-  if (paymentId !== null) {
-    const { data, error } = await db
-      .from("payments")
-      .select("original_currency")
-      .eq("id", paymentId)
-      .eq("ledger_id", ledgerId)
-      .maybeSingle();
-    if (error) throw error;
-    if (data?.original_currency === currency) return null;
-  }
-  return `Payments in this group are recorded in ${home}.`;
-}
-
-/** Record a payment (`paymentId` null) or correct an existing one. */
+/** Correct a payment. Adding one goes through createPayment() and the API instead. */
 export async function savePayment(
   ledgerId: unknown,
   paymentId: unknown,
   input: unknown,
-  /** Edits only: the `version` of the row the form was opened with. */
+  /** The `version` of the row the form was opened with. */
   expectedVersion?: unknown
 ): Promise<ActionResult<{ id: string }>> {
-  if (!isUuid(ledgerId) || !isVersion(expectedVersion)) return rejected("Invalid request.");
-  if (paymentId !== null && !isUuid(paymentId)) return rejected("Invalid request.");
+  if (!isUuid(ledgerId) || !isUuid(paymentId) || !isVersion(expectedVersion)) return rejected("Invalid request.");
   const parsed = parsePaymentInput(input);
   if (!parsed.ok) return parsed;
   const limited = await startWrite("write", ledgerId);
   if (limited) return limited;
   const payment = parsed.value;
 
-  const memberIds = payment.createdBy
-    ? [payment.payerId, payment.payeeId, payment.createdBy]
-    : [payment.payerId, payment.payeeId];
-
   try {
     const [known, currencyProblem] = await Promise.all([
-      allMembers(ledgerId, memberIds),
+      allMembers(ledgerId, peopleOn(payment)),
       paymentCurrencyProblem(ledgerId, paymentId, payment.currency)
     ]);
     if (!known) return rejected("Everyone on a payment must be in this group.");
@@ -499,16 +327,6 @@ export async function savePayment(
   };
 
   // Preserve original created_by on update so edits don't overwrite "added by" (D29).
-  if (paymentId === null) {
-    const { data, error } = await db
-      .from("payments")
-      .insert({ ledger_id: ledgerId, ...fields, created_by: payment.createdBy })
-      .select("id")
-      .single();
-    if (error) return failed("savePayment", error);
-    return { ok: true, data: { id: String(data.id) } };
-  }
-
   // The version is part of the filter, so checking it and saving are one step.
   let update = db.from("payments").update(fields).eq("id", paymentId).eq("ledger_id", ledgerId);
   if (expectedVersion !== undefined) update = update.eq("version", expectedVersion);
@@ -558,44 +376,17 @@ export async function restorePayment(
   const limited = await startWrite("undo", ledgerId);
   if (limited) return limited;
   const payment = parsed.value;
-  const normalizedId = paymentId.toLowerCase();
-
-  const memberIds = payment.createdBy
-    ? [payment.payerId, payment.payeeId, payment.createdBy]
-    : [payment.payerId, payment.payeeId];
 
   try {
     // No currency check: Undo puts back whatever was there.
-    if (!(await allMembers(ledgerId, memberIds))) {
+    if (!(await allMembers(ledgerId, peopleOn(payment)))) {
       return rejected("Everyone on a payment must be in this group.");
     }
   } catch (error) {
     return failed("restorePayment membership check", error);
   }
 
-  const { data, error } = await db
-    .from("payments")
-    .insert({
-      id: normalizedId,
-      ledger_id: ledgerId,
-      payer_id: payment.payerId,
-      payee_id: payment.payeeId,
-      amount_cents: payment.amountCents,
-      original_currency: payment.currency,
-      note: payment.note,
-      created_at: payment.createdAt,
-      created_by: payment.createdBy
-    })
-    .select("id");
-
-  if (error?.code === "23505") {
-    const existing = await db.from("payments").select("id").eq("id", normalizedId).eq("ledger_id", ledgerId);
-    if (existing.data?.length) return { ok: true, data: { id: String(existing.data[0].id) } };
-  }
-
-  if (error) return failed("restorePayment", error);
-  if (!data?.length) return rejected("That group no longer exists.");
-  return { ok: true, data: { id: String(data[0].id) } };
+  return insertPayment(ledgerId, paymentId, payment);
 }
 
 // --- Ledger settings -------------------------------------------------------

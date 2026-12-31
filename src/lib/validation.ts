@@ -340,4 +340,11 @@ export type ActionResult<T = undefined> =
       error: string;
       /** Set when an edit was refused because the row changed: the version it is at now. */
       currentVersion?: number;
+      /**
+       * Set when nothing is wrong with what was sent, and the same thing is worth
+       * trying again after this many seconds.
+       */
+      retryAfter?: number;
+      /** The refusal is about how many came at once, not about this one. */
+      tooMany?: true;
     };

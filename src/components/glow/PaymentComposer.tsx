@@ -8,6 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { savePayment } from "@/src/app/g/[slug]/actions";
+import { addEntry } from "@/src/lib/offline/outbox";
 import { currencyDecimals } from "@/src/lib/currencies";
 import { pickableMembers } from "@/src/lib/members";
 import {
@@ -28,6 +29,7 @@ import { DatePill, PILL_OPTION_CLASS, PillPopover } from "./PillPopover";
 import { StatusStrip } from "./StatusStrip";
 import { peekPaymentPrefill, setPaymentPrefill } from "./paymentPrefill";
 import { answerDiscard, usePanelDirty, usePanelSession } from "./panelStore";
+import { useNewEntryId } from "@/src/components/offline/useNewEntryId";
 import { usePanelNav } from "./usePanel";
 import { useGlowData, useViewer } from "./ViewerProvider";
 
@@ -75,8 +77,9 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   // Which version this edit replaces (see ExpenseComposer).
   const [version, setVersion] = useState(existing?.version);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ id: string; arrived: (p: Payment) => boolean } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; waiting: boolean; arrived: (p: Payment) => boolean } | null>(null);
   const savedId = saved?.id ?? null;
+  const newId = useNewEntryId();
 
   const dirty =
     payerId !== defaultPayer ||
@@ -111,7 +114,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
   useEffect(() => {
     if (!saved) return;
     const row = data.payments.find((p) => p.id === saved.id);
-    if (row && saved.arrived(row)) dispatch({ type: "saved", id: saved.id });
+    if (row && saved.arrived(row)) dispatch({ type: "saved", id: saved.id, waiting: saved.waiting });
   }, [saved, data.payments, dispatch]);
   useEffect(() => {
     if (!savedId) return;
@@ -154,24 +157,45 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
     const createdAt = paymentCreatedAt(date, existing?.created_at ?? null);
     setSaving(true);
     setError(null);
-    const result = await savePayment(ledgerId, existing?.id ?? null, {
+    const input = {
       payerId,
       payeeId,
       amountCents,
       currency: currencyCode,
-      note: note.trim(),
+      note: note.trim() || null,
       createdAt,
-      createdBy: existing ? undefined : (viewer?.id ?? null)
-    }, version);
-    if (!result.ok) {
-      setError(result.error);
-      if (result.currentVersion !== undefined) setVersion(result.currentVersion);
-      setSaving(false);
-      return;
+      // "Added by" is set once, when it is added.
+      createdBy: existing ? null : (viewer?.id ?? null)
+    };
+    // createdAt holds the time of this press, so the day stands in for it.
+    const id = existing?.id ?? newId.idFor({ ...input, createdAt: date });
+    let waiting = false;
+    if (existing) {
+      const result = await savePayment(ledgerId, id, input, version).catch(() => ({
+        ok: false as const,
+        error: "Couldn't save that. Check your connection and try again.",
+        currentVersion: undefined
+      }));
+      if (!result.ok) {
+        setError(result.error);
+        if (result.currentVersion !== undefined) setVersion(result.currentVersion);
+        setSaving(false);
+        return;
+      }
+    } else {
+      const result = await addEntry({ kind: "payment", id, ledgerId, input });
+      if (!result.ok) {
+        setError(result.error);
+        setSaving(false);
+        return;
+      }
+      newId.done();
+      waiting = result.waiting;
     }
-    refresh();
+    if (existing) refresh(); // a new one is drawn already, and GroupView loads the rows
     setSaved({
-      id: result.data.id,
+      id,
+      waiting,
       arrived: (p) =>
         p.payer_id === payerId &&
         p.payee_id === payeeId &&

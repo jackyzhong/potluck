@@ -12,7 +12,7 @@
 
 import { useEffect, useRef } from "react";
 import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
-import { reportReached } from "@/src/lib/offline/connection";
+import { isOffline, reportReached } from "@/src/lib/offline/connection";
 import type { LiveChannel } from "@/src/lib/server/live";
 
 /** One save can send several messages at once; look once for all of them. */
@@ -73,10 +73,7 @@ export function LiveUpdates({
         else unchanged.current?.();
       } catch {
         // Offline. The page stays as it is until the next look.
-        if (stopped) return;
-        reportReached(false);
-        window.clearTimeout(settle);
-        settle = window.setTimeout(look, UNREACHABLE_MS);
+        if (!stopped) reportReached(false);
       }
     }
     function lookSoon() {
@@ -126,6 +123,9 @@ export function LiveUpdates({
     const fallback = window.setInterval(() => {
       if (!live) void look();
     }, FALLBACK_MS);
+    const unreachable = window.setInterval(() => {
+      if (isOffline()) void look();
+    }, UNREACHABLE_MS);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", lookSoon);
     window.addEventListener("online", lookSoon);
@@ -134,6 +134,7 @@ export function LiveUpdates({
       window.clearTimeout(settle);
       window.clearTimeout(hidden);
       window.clearInterval(fallback);
+      window.clearInterval(unreachable);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", lookSoon);
       window.removeEventListener("online", lookSoon);

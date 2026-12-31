@@ -7,6 +7,7 @@
 // with Undo restore (D26).
 
 import { useEffect, useState } from "react";
+import { WaitingDetails } from "@/src/components/offline/WaitingDetails";
 import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deletePayment, restorePayment } from "@/src/app/g/[slug]/actions";
 import { detailsMeta } from "@/src/lib/glow/details";
@@ -29,7 +30,7 @@ export function PaymentDetails({ id }: { id: string }) {
   const hydrated = useHydrated();
   const nav = usePanelNav();
   const toast = useToast();
-  const { ledgerId, data, currency: baseCurrency, slots, forViewer } = useGlowData();
+  const { ledgerId, data, currency: baseCurrency, slots, forViewer, waitingIds } = useGlowData();
   const { viewer, viewerId, members } = useViewer();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,7 +83,10 @@ export function PaymentDetails({ id }: { id: string }) {
       createdAt: payment.created_at,
       createdBy: payment.created_by ?? null
     };
-    const result = await deletePayment(ledgerId, id);
+    const result = await deletePayment(ledgerId, id).catch(() => ({
+      ok: false as const,
+      error: "Couldn't delete this payment. Check your connection and try again."
+    }));
     if (!result.ok) {
       setError(result.error);
       setBusy(false);
@@ -189,7 +193,9 @@ export function PaymentDetails({ id }: { id: string }) {
         </p>
       ) : null}
 
-      {confirming ? (
+      {waitingIds.has(id) ? (
+        <WaitingDetails id={id} estimated={false} />
+      ) : confirming ? (
         <ConfirmStrip
           title="Delete this payment?"
           body={deleteBody}

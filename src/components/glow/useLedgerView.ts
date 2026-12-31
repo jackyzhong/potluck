@@ -28,6 +28,8 @@ export type LedgerItem = {
   /** True on the first (newest) row of a calendar day. */
   firstOfDay: boolean;
   selected: boolean;
+  /** Only on this device so far. */
+  waiting: boolean;
   /** Payments only: the viewer received it ("in") or sent it ("out"). */
   direction: "in" | "out" | null;
 };
@@ -59,7 +61,7 @@ function dayKey(d: Date): string {
  * phone controls this round (D20), so a hidden one must not narrow the list.
  */
 export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean } = {}): LedgerView {
-  const { forViewer, currency, slots, data } = useGlowData();
+  const { forViewer, currency, slots, data, waitingIds } = useGlowData();
   const { applied } = useFilters();
   const participants = useMemo(() => participantsByRow(data), [data]);
   const { status, viewerId, members } = useViewer();
@@ -144,10 +146,11 @@ export function useLedgerView({ applyFilters = true }: { applyFilters?: boolean 
         dateLabel: DAY.format(date),
         firstOfDay,
         selected: row.id === selectedId,
+        waiting: waitingIds.has(row.id),
         direction
       };
     });
-  }, [allRows, members, slots, viewerId, selectedId, applied, applyFilters, participants, currency]);
+  }, [allRows, members, slots, viewerId, selectedId, applied, applyFilters, participants, currency, waitingIds]);
 
   const select = useCallback((id: string) => openDetails(id), [openDetails]);
 

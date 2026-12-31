@@ -26,6 +26,6 @@ export async function GET(request: Request) {
   }
 
   const rate = await lookUpRate(from, to, day);
-  if (!rate) return Response.json({ error: "No rate available." }, { status: 502 });
+  if (typeof rate === "string") return Response.json({ error: "No rate available." }, { status: 502 });
   return Response.json(rate, { headers: { "cache-control": "public, max-age=600, s-maxage=3600" } });
 }

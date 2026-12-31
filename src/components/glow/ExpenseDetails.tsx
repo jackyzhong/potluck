@@ -8,6 +8,7 @@
 //   Delete     asks inline first (D14), then deleteExpense, with an Undo toast (D26)
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { WaitingDetails } from "@/src/components/offline/WaitingDetails";
 import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deleteExpense, restoreExpense } from "@/src/app/g/[slug]/actions";
 import { conversionNote, storedConversion } from "@/src/lib/glow/conversion";
@@ -43,7 +44,7 @@ function Pill({ children }: { children: React.ReactNode }) {
 }
 
 export function ExpenseDetails({ id }: { id: string }) {
-  const { data, stored, currency, slots } = useGlowData();
+  const { data, stored, currency, slots, waitingIds } = useGlowData();
   const hydrated = useHydrated();
   const { viewerId, members } = useViewer();
   const nav = usePanelNav();
@@ -232,7 +233,9 @@ export function ExpenseDetails({ id }: { id: string }) {
         </p>
       ) : null}
 
-      {confirming ? (
+      {waitingIds.has(id) ? (
+        <WaitingDetails id={id} estimated={conversion?.source === "published"} />
+      ) : confirming ? (
         <ConfirmStrip
           title="Delete this expense?"
           body={deleteBody}

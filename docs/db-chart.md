@@ -158,12 +158,13 @@ database crash empties it.
 ## Access model
 
 The browser never talks to Supabase. Every read happens in the ledger page's
-server component, and every write goes through a server action in
-`src/app/g/[slug]/actions.ts` or `src/app/create-group/actions.ts`. Both
+server component or `/api/v1`, and every write goes through a server action
+(`src/app/g/[slug]/actions.ts`, `src/app/create-group/actions.ts`) or, for new
+expenses and payments, `/api/v1`. All of them
 use one client, `src/lib/server/supabase.ts`, which holds the **secret key**
 and therefore bypasses row-level security.
 
-So access control lives in those actions, not in policies:
+So access control lives in that code, not in policies:
 
 - **The ledger UUID is the credential for writes.** The page gets it by opening
   the word link. Each action takes it
@@ -174,6 +175,9 @@ So access control lives in those actions, not in policies:
   each one parses its input with `src/lib/validation.ts` before using it.
 - **`GET /api/v1/groups/<id>`** returns a whole group as JSON, for pages running
   from a saved copy. The id is the credential there too.
+- **`POST /api/v1/groups/<id>/expenses` and `/payments`** add an entry whose id
+  the device made. They use the same checks and rate limits as the actions. 422
+  means the entry was refused, 429 and 503 mean try again later.
 - **Groups are read by `load_ledgers()`**, which takes a list of ledger ids and
   returns each one with its members, expenses, splits and payments as a single
   JSON value. Read groups through it (`src/lib/server/ledgers.ts`), not with
@@ -196,8 +200,8 @@ So access control lives in those actions, not in policies:
 - **Groups are created by `create_ledger()`**, which inserts the ledger and
   its initial members in one transaction (the creator first in ledger order)
   and returns both ids. Only the secret key can execute it.
-- **Undo after deleting an expense uses `restore_expense()`**, which
-  re-inserts the expense with its original id, timestamps, splits and exchange rate, after
+- **New expenses, and undo after deleting one, use `restore_expense()`**, which
+  inserts the expense with a given id, timestamps, splits and exchange rate, after
   the same membership and total checks as `save_expense()`. Repeating it is
   harmless. Only the secret key can execute it.
 

@@ -19,6 +19,9 @@ export type Rate = {
   date: string;
 };
 
+/** `none`: there isn't one and won't be. `unavailable`: it couldn't be asked. */
+export type NoRate = "none" | "unavailable";
+
 const ENDPOINT = "https://api.frankfurter.dev/v2/rate";
 const TIMEOUT_MS = 5000;
 /** Today's rate can still be revised, so look again after an hour. */
@@ -37,33 +40,33 @@ function askableDay(day: string): string {
   return day < tomorrow ? day : tomorrow;
 }
 
-async function fetchRate(from: string, to: string, day: string): Promise<Rate | null> {
+async function fetchRate(from: string, to: string, day: string): Promise<Rate | NoRate> {
   const response = await fetch(`${ENDPOINT}/${from}/${to}?date=${day}`, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     next: { revalidate: CACHE_SECONDS }
   });
   if (!response.ok) {
     console.error(`rates: ${from} to ${to} on ${day} returned ${response.status}`);
-    return null;
+    return response.status === 404 ? "none" : "unavailable";
   }
   const body = (await response.json()) as { rate?: unknown; date?: unknown } | null;
   if (typeof body?.rate !== "number" || !Number.isFinite(body.rate) || body.rate <= 0 || !isCalendarDay(body.date)) {
     console.error(`rates: ${from} to ${to} on ${day} returned something unreadable`);
-    return null;
+    return "unavailable";
   }
   // Late in the evening here it is already tomorrow where some banks publish.
   return { rate: body.rate, date: body.date > day ? day : body.date };
 }
 
-/** The published rate for a day, or null when there isn't one or it can't be reached. */
-export async function lookUpRate(from: string, to: string, day: string): Promise<Rate | null> {
+/** The published rate for a day, or why there isn't one. */
+export async function lookUpRate(from: string, to: string, day: string): Promise<Rate | NoRate> {
   if (!Object.hasOwn(CURRENCIES, from) || !Object.hasOwn(CURRENCIES, to) || from === to || !isCalendarDay(day)) {
-    return null;
+    return "none";
   }
   try {
     return await fetchRate(from, to, askableDay(day));
   } catch (error) {
     console.error(`rates: ${from} to ${to} on ${day} failed:`, error);
-    return null;
+    return "unavailable";
   }
 }

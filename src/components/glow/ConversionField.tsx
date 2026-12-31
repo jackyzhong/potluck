@@ -64,11 +64,13 @@ export function ConversionField(props: ConversionFieldProps) {
     if (stored?.source !== "published") action = { label: rateLabel, run: props.onUsePublished };
   } else if (kind === "published") {
     note =
-      quote.status === "ready"
-        ? `${rateText(quote.rate, currency, homeCurrency)} · ${rateDayText(quote.date, today)}`
-        : failed
-          ? `Couldn't get a rate for the ${currencyName(currency)}. Type what it came to in ${homeCurrency}.`
-          : "Getting the rate…";
+      quote.status === "ready" && quote.estimate
+        ? `Estimate, from ${quote.date < today ? "the " : ""}${rateDayText(quote.date, today)}. The real one is looked up when this sends.`
+        : quote.status === "ready"
+          ? `${rateText(quote.rate, currency, homeCurrency)} · ${rateDayText(quote.date, today)}`
+          : failed
+            ? `Couldn't get a rate for the ${currencyName(currency)}. Type what it came to in ${homeCurrency}.`
+            : "Getting the rate…";
     if (failed) action = tryAgain;
   } else {
     const published =

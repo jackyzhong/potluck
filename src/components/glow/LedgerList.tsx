@@ -107,6 +107,7 @@ export function LedgerList() {
               </span>
               <span className="block text-[length:var(--text-meta)] text-text-muted">
                 <Meta item={item} currency={currency} />
+                {item.waiting ? <strong className="font-bold"> · waiting to send</strong> : null}
               </span>
             </span>
             {hasViewer ? (

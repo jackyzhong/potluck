@@ -116,10 +116,13 @@ export function useDeletedToast() {
 export function usePanelNav() {
   const pathname = usePathname();
   const { state } = usePanelState();
+  const { waitingIds } = useGlowData();
   const toast = useToast();
 
   const dispatch = useCallback(
     (action: PanelAction) => {
+      // The server doesn't have it yet, so there is nothing there to change.
+      if (action.type === "edit" && "id" in state && waitingIds.has(state.id)) return;
       const { previous } = getPanelSession();
       // A finished save or delete has nothing left to discard.
       if (action.type === "saved" || action.type === "deleted") {
@@ -143,7 +146,7 @@ export function usePanelNav() {
         go();
       }
     },
-    [state, pathname, toast]
+    [state, pathname, toast, waitingIds]
   );
 
   return useMemo(
