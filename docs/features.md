@@ -116,7 +116,7 @@ existing mutual-cancellation step nets it off with no special casing:
 * **Mark paid**, on each row of the Balances tab's settle-up plan. The debt on screen already
   names the payer, the payee and the amount, so the form opens filled in and
   the user only confirms. This is the intended path.
-* **Add payment**, in the group header (or the phone action bar, or the P key), for payments that do not match
+* **Add payment**, in the group header (or Add, then Payment, on a phone, or the P key), for payments that do not match
   a suggested transfer — someone rounded up, paid early, or paid a person they
   did not owe. No amount is validated against what is currently owed, because
   all three of those are legitimate.
@@ -175,8 +175,20 @@ open. Duplicate opens the composer prefilled from an expense. Deleting an
 expense or a payment asks inline, then offers Undo in a toast.
 
 **Layout.** On desktop, details and the composers open in a right-hand panel
-(a drawer on narrower screens); on phone they open as bottom sheets, with Add
-payment and Add expense in a bar at the bottom.
+(a drawer on narrower screens). On a phone:
+
+* **Activity and Balances are tabs along the bottom**, with Add between them. Add
+  opens the expense form, and its title switches to a payment.
+* **The ledger is one edge-to-edge list with a heading per day.** The heading has
+  the date and the viewer's balance at the end of that day, instead of both on
+  every row. The heading leaves the balance out while a filter or search is hiding
+  rows. Amounts in the home currency leave out the currency; others keep it.
+* **Search is a button** beside the filters, and opens into the full field.
+* **The "So far" card is on Balances**, so expenses start higher on Activity.
+* **Sheets are as tall as what's in them.** A form's status line and buttons stay
+  pinned to the bottom of the sheet, above the keyboard.
+* **Text fields are never under 16px.** Below that, iOS zooms the page in when
+  the field is pressed (`--text-field` in `tokens.css`).
 
 **Keyboard (desktop).** N add expense, P add payment, / search, J/K next and
 previous row (or person on Balances), Enter open, E edit, D toggle Simplify

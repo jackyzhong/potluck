@@ -27,7 +27,7 @@ export { WhichOneAreYou, type WhichOneAreYouProps } from "./WhichOneAreYou";
 export { GroupHeader, type GroupHeaderProps } from "./GroupHeader";
 export { GroupTabs, parseTab, useGroupTab, type GroupTab } from "./GroupTabs";
 export { InvitePopover } from "./InvitePopover";
-export { PhoneActionBar } from "./PhoneActionBar";
+export { PhoneTabBar } from "./PhoneTabBar";
 export { ShortcutFooter } from "./ShortcutFooter";
 export { ViewerAvatarButton, ViewerPill } from "./ViewerPill";
 export { ViewerMenu, type ViewerMenuProps } from "./ViewerMenu";

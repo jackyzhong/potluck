@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { groupPath } from "@/src/lib/groupLink";
 import { Button } from "./Button";
-import { CloseIcon } from "./icons";
+import { CloseIcon, PersonPlusIcon } from "./icons";
 import { useDismiss } from "./useDismiss";
 import { useIsPhone } from "./useIsPhone";
 
@@ -99,8 +99,10 @@ export function InvitePopover({ slug }: { slug: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={openInvite}
+        className="max-sm:w-11 max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none"
       >
-        Invite
+        <PersonPlusIcon size={24} className="sm:hidden" />
+        <span className="max-sm:sr-only">Invite</span>
       </Button>
       {open && !phone ? (
         <div

@@ -40,32 +40,16 @@ export function useGroupTab(): { tab: GroupTab; setTab: (tab: GroupTab) => void 
   return { tab, setTab };
 }
 
-/**
- * Two instances are drawn, one per layout, because the segments are 40px tall
- * on desktop and 44px full-width on a phone and the control takes its size as a
- * prop. CSS shows one; the hidden one is display:none, so it is out of the
- * accessibility tree and the tab order.
- */
-export function GroupTabs({ className = "" }: { className?: string }) {
+/** The header's tabs, from 640px up. A phone has them in PhoneTabBar. */
+export function GroupTabs({ className }: { className?: string }) {
   const { tab, setTab } = useGroupTab();
   return (
-    <>
-      <SegmentedControl
-        aria-label="Group views"
-        options={OPTIONS}
-        value={tab}
-        onChange={setTab}
-        className={`max-sm:hidden ${className}`}
-      />
-      <SegmentedControl
-        aria-label="Group views"
-        options={OPTIONS}
-        value={tab}
-        onChange={setTab}
-        size={44}
-        fill
-        className={`sm:hidden ${className}`}
-      />
-    </>
+    <SegmentedControl
+      aria-label="Group views"
+      options={OPTIONS}
+      value={tab}
+      onChange={setTab}
+      className={className}
+    />
   );
 }

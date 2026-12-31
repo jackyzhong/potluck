@@ -38,7 +38,7 @@ export function SearchField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         // The label ring above shows focus; the bare input needs none of its own.
-        className="min-w-0 grow border-0 bg-transparent text-[length:var(--text-body)] text-text outline-0 placeholder:text-text-muted [&::-webkit-search-cancel-button]:appearance-none"
+        className="min-w-0 grow border-0 bg-transparent text-[length:var(--text-field)] text-text outline-0 placeholder:text-text-muted [&::-webkit-search-cancel-button]:appearance-none"
         {...rest}
       />
       {value !== "" ? (

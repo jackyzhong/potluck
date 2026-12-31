@@ -333,7 +333,7 @@ export default function CreateGroupPage() {
                     handleAddMember();
                   }
                 }}
-                className="h-11 min-w-0 flex-1 rounded-input border-0 bg-surface-sunken px-3 font-bold text-text outline-0 placeholder:font-normal placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-accent"
+                className="h-11 min-w-0 flex-1 rounded-input border-0 bg-surface-sunken px-3 text-[length:var(--text-field)] font-bold text-text outline-0 placeholder:font-normal placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-accent"
               />
               <Button type="button" variant="soft" inPanel size={44} onClick={handleAddMember}>
                 Add

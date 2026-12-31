@@ -77,7 +77,7 @@ export const ViewerAvatarButton = forwardRef<HTMLButtonElement, TriggerProps>(fu
       aria-haspopup={haspopup}
       aria-expanded={open}
       aria-label={label(viewer, loading)}
-      className={`${base} gap-1 pl-1 pr-2 ${className}`}
+      className={`${base} gap-0.5 bg-transparent px-1 shadow-none ${className}`}
       {...rest}
     >
       {viewer ? <Avatar name={viewer.name} slot={avatarSlot} id={viewer.id} size={36} /> : <Placeholder size={36} />}

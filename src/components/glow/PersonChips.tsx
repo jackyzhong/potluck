@@ -28,7 +28,7 @@ const list =
 /** The width a chip needs for an amount this long, with a little room either side. */
 function widthNeeded(characters: number): CSSProperties {
   return {
-    "--need-phone": `${characters * 7.8 + 8}px`,
+    "--need-phone": `${characters * 8 + 8}px`,
     "--need-wide": `${characters * 8.4 + 12}px`
   } as CSSProperties;
 }
@@ -59,7 +59,7 @@ export function PersonChips({ chips, members, currency, onSelect, selectedId }: 
               onClick={() => onSelect?.(chip.memberId)}
               aria-pressed={pressed}
               aria-label={`${member.name}, ${owes ? "you owe" : "owes you"} ${formatMoney(Math.abs(chip.cents), { currency })}`}
-              className={`flex min-h-11 w-full cursor-pointer flex-col items-center gap-[3px] rounded-[14px] border-0 px-0 py-2 text-on-glow transition-[filter] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow sm:rounded-chip sm:py-2.5 ${
+              className={`flex min-h-11 w-full cursor-pointer flex-col items-center gap-[3px] rounded-[14px] border-0 px-0 pb-2 pt-2 text-on-glow transition-[filter] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow sm:rounded-chip sm:py-2.5 ${
                 owes ? "bg-hero-owe-chip-bg" : "bg-on-glow-tile"
               } ${pressed ? "outline-2 outline-offset-0 outline-on-glow" : ""}`}
             >

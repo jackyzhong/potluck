@@ -108,7 +108,7 @@ export function ConversionField(props: ConversionFieldProps) {
               // Emptied and left: go back to the published rate, if there is one.
               if (e.target.value.trim() === "" && !failed) props.onType(null);
             }}
-            className="min-w-0 w-full flex-1 border-0 bg-transparent p-0 text-right font-bold text-on-glow outline-none placeholder:font-normal placeholder:text-on-glow/60"
+            className="min-w-0 w-full flex-1 border-0 bg-transparent p-0 text-right font-bold text-on-glow outline-none max-sm:text-[16px] placeholder:font-normal placeholder:text-on-glow/60"
           />
         </span>
       </label>

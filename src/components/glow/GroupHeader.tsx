@@ -2,9 +2,8 @@
 
 // The page header (docs/01 "Shared page frame"). One header, two layouts by CSS:
 //   desktop (≥ 640): identity · tabs · Invite, Add payment, Add expense, divider, viewer pill
-//   phone   (< 640): emoji · title with "Viewing as {name}" · Invite · viewer avatar,
-//                    with the tabs on their own row below
-// There is no back button yet (D19): there is no groups list to go back to.
+//   phone   (< 640): back · emoji · title with "Viewing as {name}" · Invite and
+//                    viewer as icons. The tabs are in PhoneTabBar.
 
 import Link from "next/link";
 import { Button } from "./Button";
@@ -28,8 +27,8 @@ export function GroupHeader({ slug, title, emoji, onAddPayment, onAddExpense, vi
   const { viewer } = useViewer();
 
   return (
-    <header className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-6 py-4 max-sm:gap-x-2 max-sm:gap-y-3 max-sm:py-3 max-sm:pl-1 max-sm:pr-3">
-      <div className="flex min-w-0 flex-[1_1_200px] items-center gap-2.5 max-sm:flex-[1_1_0] max-sm:gap-2">
+    <header className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-6 py-4 max-sm:flex-nowrap max-sm:gap-x-1 max-sm:py-2 max-sm:pl-1 max-sm:pr-2">
+      <div className="flex min-w-0 flex-[1_1_200px] items-center gap-2.5 max-sm:flex-[1_1_0] max-sm:gap-1.5">
         <Link
           href="/groups"
           aria-label="Back to groups"
@@ -52,12 +51,11 @@ export function GroupHeader({ slug, title, emoji, onAddPayment, onAddExpense, vi
         </div>
       </div>
 
-      {/* Tabs: between the identity and the actions on desktop, a full row below on a phone. */}
-      <div className="max-sm:order-last max-sm:ml-3 max-sm:mr-1 max-sm:basis-full">
-        <GroupTabs className="max-sm:w-full" />
+      <div className="max-sm:hidden">
+        <GroupTabs />
       </div>
 
-      <div className="flex flex-[1_1_420px] flex-wrap items-center justify-end gap-2 max-sm:flex-[0_0_auto] max-sm:flex-nowrap">
+      <div className="flex flex-[1_1_420px] flex-wrap items-center justify-end gap-2 max-sm:flex-[0_0_auto] max-sm:flex-nowrap max-sm:gap-0">
         <InvitePopover slug={slug} />
         <Button variant="secondary" kbd="P" onClick={onAddPayment} className="max-sm:hidden">
           Add payment

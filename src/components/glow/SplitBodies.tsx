@@ -192,7 +192,7 @@ export function SharesBody({
           const n = values[r.id] ?? 0;
           const set = (next: number) => onChange(r.id, Math.max(0, Math.min(MAX_SHARES, next)));
           return (
-            <li key={r.id} className="grid min-h-[52px] grid-cols-[32px_minmax(0,1fr)_auto_76px] items-center gap-2.5">
+            <li key={r.id} className="grid min-h-[52px] grid-cols-[32px_minmax(0,1fr)_auto_minmax(76px,max-content)] items-center gap-2.5 max-sm:gap-2">
               {r.avatar}
               <span className={`truncate font-semibold ${n > 0 ? "" : "text-text-muted"}`}>{r.name}</span>
               <div role="group" aria-label={`${r.possessive} shares`} className="flex items-center gap-1">

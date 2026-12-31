@@ -188,7 +188,7 @@ export function ExpenseDetails({ id }: { id: string }) {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[length:var(--text-body)]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[length:var(--text-body)] max-sm:gap-x-1.5 max-sm:text-[length:var(--text-meta)]">
         <span>Paid by</span>
         <Pill>
           {model.payerIsViewer ? (

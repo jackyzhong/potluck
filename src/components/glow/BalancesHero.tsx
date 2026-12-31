@@ -14,7 +14,7 @@ export type BalancesHeroProps = {
 
 // Same card as the Activity hero, with the tiles on the right (docs/01 "Balances").
 const shell =
-  "min-w-0 rounded-hero [background:var(--gradient-glow-compact)] px-4 pb-4 pt-5 text-on-glow shadow-glow sm:[background:var(--gradient-glow)] sm:p-5";
+  "min-w-0 rounded-hero [background:var(--gradient-glow-compact)] px-4 pb-4 pt-4 text-on-glow shadow-glow sm:[background:var(--gradient-glow)] sm:p-5";
 const inner = "flex flex-col gap-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-4";
 
 /**

@@ -33,6 +33,13 @@ test("compact drops the currency and always signs", () => {
   assert.equal(formatMoney(123456, { compact: true }), "+1,234.56");
 });
 
+test("bare drops the currency and signs like the full form", () => {
+  assert.equal(formatMoney(2879, { bare: true }), "28.79");
+  assert.equal(formatMoney(-1638, { bare: true }), "−16.38");
+  assert.equal(formatMoney(2879, { bare: true, signed: true }), "+28.79");
+  assert.equal(formatMoney(1050, { bare: true, currency: "JPY" }), "1,050");
+});
+
 test("other currencies keep their own symbol and decimals", () => {
   assert.equal(formatMoney(1050, { currency: "USD" }), "$10.50");
   assert.equal(formatMoney(-1050, { currency: "EUR" }), "−€10.50");

@@ -16,6 +16,8 @@ export type MoneyFormatOptions = {
   signed?: boolean;
   /** No currency symbol, always signed: "+28.79" (hero chips). */
   compact?: boolean;
+  /** No currency symbol, signed only when negative or `signed`: "28.79" (phone rows). */
+  bare?: boolean;
 };
 
 export type MoneyTone = "positive" | "negative" | "neutral" | "auto";
@@ -49,6 +51,7 @@ function formatter(currency: string, compact: boolean): Intl.NumberFormat {
  *   formatMoney(9145, { signed: true })      "+CA$91.45"
  *   formatMoney(2879, { compact: true })     "+28.79"
  *   formatMoney(-1638, { compact: true })    "−16.38"
+ *   formatMoney(2879, { bare: true })        "28.79"
  *
  * Zero never carries a sign. Throws a RangeError for anything that isn't an
  * integer: a fractional amount means a calculation upstream went wrong, and
@@ -58,9 +61,9 @@ export function formatMoney(cents: number, options: MoneyFormatOptions = {}): st
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`Money must be a whole number of cents, got ${cents}`);
   }
-  const { currency = "CAD", signed = false, compact = false } = options;
+  const { currency = "CAD", signed = false, compact = false, bare = false } = options;
 
-  const body = formatter(currency, compact).format(Math.abs(cents) / 10 ** currencyDecimals(currency));
+  const body = formatter(currency, compact || bare).format(Math.abs(cents) / 10 ** currencyDecimals(currency));
   if (cents < 0) return MINUS + body;
   if (cents > 0 && (signed || compact)) return "+" + body;
   return body;

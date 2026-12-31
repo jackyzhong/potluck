@@ -17,12 +17,11 @@ export default function Loading() {
       className="flex min-h-dvh flex-col bg-bg text-text"
     >
       {/* Phone header */}
-      <div className="flex items-center gap-2 py-3 pl-1 pr-3 sm:hidden">
-        <span className={`${bone} size-11 rounded-full`} />
+      <div className="flex items-center gap-2 py-2 pl-1 pr-2 sm:hidden">
+        <span className="size-11" />
         <span className={`${bone} size-6 rounded-full`} />
         <span className={`${bone} h-5 w-28 rounded-lg`} />
-        <span className={`${bone} ml-auto h-11 w-[74px] rounded-pill`} />
-        <span className={`${bone} h-11 w-[62px] rounded-pill`} />
+        <span className={`${bone} ml-auto mr-6 size-9 rounded-full`} />
       </div>
 
       {/* Desktop header */}
@@ -44,20 +43,14 @@ export default function Loading() {
         </div>
       </div>
 
-      {/* Phone tabs */}
-      <div className="mx-4 flex gap-1 rounded-[26px] bg-surface p-1 shadow-card sm:hidden">
-        <span className={`${bone} h-11 flex-1 rounded-pill`} />
-        <span className={`${bone} h-11 flex-1 rounded-pill`} />
-      </div>
-
       {/* Main layout: desktop 2 columns, phone stacked */}
-      <div className="flex flex-wrap items-start gap-4 px-4 pb-4 pt-4 sm:px-6 sm:pt-1">
-        <div className="flex min-w-0 flex-[999_1_560px] flex-col">
+      <div className="flex flex-wrap items-start gap-4 px-4 pt-1 max-sm:grow sm:px-6 sm:pb-4">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col max-sm:self-stretch">
           {/* Summary row */}
           <div className="flex flex-wrap gap-4">
             <section
               aria-hidden="true"
-              className="flex min-w-0 flex-[3_1_560px] flex-wrap items-center gap-x-6 gap-y-4 rounded-hero bg-surface px-4 pb-3.5 pt-5 shadow-card sm:p-5"
+              className="flex min-w-0 flex-[3_1_560px] flex-wrap items-center gap-x-6 gap-y-4 rounded-hero bg-surface p-4 shadow-card sm:p-5"
             >
               <div className="flex flex-[1_1_240px] flex-col gap-2">
                 <span className={`${bone} block h-3.5 w-[90px] rounded-lg`} />
@@ -117,21 +110,23 @@ export default function Loading() {
           </div>
 
           {/* Phone list skeleton */}
-          <div aria-hidden="true" className="mt-4 rounded-card bg-surface px-3.5 shadow-card sm:hidden">
+          <div aria-hidden="true" className="-mx-4 mt-4 grow rounded-t-hero bg-surface px-4 pt-3 sm:hidden">
+            <div className="flex gap-1.5 pb-3">
+              {["w-11", "w-[93px]", "w-24", "w-28"].map((w) => (
+                <span key={w} className={`${bone} h-9 ${w} rounded-pill`} />
+              ))}
+            </div>
             {PHONE_WIDTHS.map((widthClass, i) => (
               <div
                 key={i}
-                className="grid h-16 grid-cols-[36px_minmax(0,1fr)_72px] items-center gap-3 border-t border-line first:border-t-0"
+                className="grid h-[66px] grid-cols-[38px_minmax(0,1fr)_60px] items-center gap-3"
               >
-                <span className={`${bone} block size-9 rounded-full`} />
+                <span className={`${bone} block size-[38px] rounded-full`} />
                 <span className="flex flex-col gap-1.5">
                   <span className={`${bone} block h-3.5 ${widthClass} rounded-lg`} />
                   <span className={`${bone} block h-3 w-[60%] rounded-lg`} />
                 </span>
-                <span className="flex flex-col items-end gap-1.5">
-                  <span className={`${bone} block h-3.5 w-[72px] rounded-lg`} />
-                  <span className={`${bone} block h-3 w-[56px] rounded-lg`} />
-                </span>
+                <span className={`${bone} block h-4 w-full rounded-lg`} />
               </div>
             ))}
           </div>
@@ -156,10 +151,12 @@ export default function Loading() {
         <span className={`${bone} block h-3 w-24 rounded-lg`} />
       </footer>
 
-      {/* Phone sticky bottom bar */}
-      <div aria-hidden="true" className="mt-auto flex gap-2.5 px-4 pb-5 pt-3 sm:hidden">
-        <span className={`${bone} h-[52px] flex-1 rounded-pill`} />
-        <span className={`${bone} h-[52px] flex-1 rounded-pill`} />
+      {/* Phone tab bar */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-x-0 bottom-0 flex h-[calc(61px+env(safe-area-inset-bottom))] items-start justify-center border-t border-line bg-surface pt-2 sm:hidden"
+      >
+        <span className={`${bone} h-12 w-[105px] rounded-pill`} />
       </div>
     </div>
   );

@@ -16,8 +16,8 @@ export type BalanceHeroProps = {
 // The gradient card, sized as the first item of the Activity summary row
 // (docs/01 "Summary row": flex 3 1 560px).
 const shell =
-  "min-w-0 flex-[3_1_560px] rounded-hero [background:var(--gradient-glow-compact)] px-4 pb-3.5 pt-5 text-on-glow shadow-glow sm:[background:var(--gradient-glow)] sm:p-5";
-const inner = "flex flex-wrap items-center gap-x-6 gap-y-4";
+  "min-w-0 flex-[3_1_560px] rounded-hero [background:var(--gradient-glow-compact)] px-4 pb-4 pt-4 text-on-glow shadow-glow sm:[background:var(--gradient-glow)] sm:p-5";
+const inner = "flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-y-4";
 
 /**
  * The Activity hero: how the group stands with the viewer, and who owes whom.
@@ -102,7 +102,10 @@ export function BalanceHero({ onSelectPerson, selectedPersonId }: BalanceHeroPro
             </span>
           ) : null}
           {copy.subline ? (
-            <span className="text-[length:var(--text-meta)]">{copy.subline}</span>
+            // The chips say the same thing, and a phone needs the room.
+            <span className={`text-[length:var(--text-meta)] ${forViewer.chips.length > 0 ? "max-sm:hidden" : ""}`}>
+              {copy.subline}
+            </span>
           ) : null}
         </div>
         {forViewer.chips.length > 0 ? (

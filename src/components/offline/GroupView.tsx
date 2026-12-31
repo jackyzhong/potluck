@@ -99,7 +99,10 @@ export function GroupView({ group: given, channel, savedAt = null }: GroupViewPr
               summary={
                 <>
                   <FilteredHero />
-                  <ShareOfSpendCard />
+                  {/* A phone has it on Balances, so the list starts higher. */}
+                  <div className="flex flex-[1_1_280px] max-sm:hidden">
+                    <ShareOfSpendCard />
+                  </div>
                 </>
               }
               panel={<RightPanel />}
