@@ -16,6 +16,8 @@ import { ExpenseDetails } from "./ExpenseDetails";
 import { Kbd } from "./Kbd";
 import { CloseIcon } from "./icons";
 import { Money } from "./Money";
+import { useOpenPayment } from "./paymentPrefill";
+import { SegmentedControl } from "./SegmentedControl";
 import { ExpenseComposer } from "./ExpenseComposer";
 import { useGlowData, useViewer } from "./ViewerProvider";
 import { AddPayment, PaymentOr, useIsPayment } from "./PaymentPanel";
@@ -23,6 +25,11 @@ import { HomeCurrencyPanel } from "./HomeCurrencyPanel";
 import { ManageMembersPanel } from "./ManageMembersPanel";
 import { usePanelNav } from "./usePanel";
 import type { PanelLayout, PanelState } from "@/src/lib/glow/panel";
+
+const ADDING = [
+  { value: "add", label: "Expense" },
+  { value: "pay", label: "Payment" }
+] as const;
 
 /**
  * Title row of every panel state (boards 15/17/44/58): 20px title (plus optional
@@ -36,6 +43,7 @@ export function PanelHeader({
   titleId,
   layout = "inline",
   focusTitle,
+  adding,
   onClose
 }: {
   title: string;
@@ -45,13 +53,27 @@ export function PanelHeader({
   layout?: PanelLayout;
   /** Put focus on the title when the panel opens (details: "the title in details"). */
   focusTitle?: boolean;
+  /** Which new entry this is, when it is one. On a phone the title is then a switch between the two. */
+  adding?: "add" | "pay";
   onClose: () => void;
 }) {
   const tonalClose = layout !== "inline";
+  const nav = usePanelNav();
+  const openPayment = useOpenPayment();
+  const asSwitch = layout === "sheet" && adding !== undefined;
   return (
-    <div data-panel-grab className="flex items-start justify-between gap-3">
+    <div data-panel-grab className={`flex justify-between gap-3 ${layout === "sheet" ? "items-center" : "items-start"}`}>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        {asSwitch ? (
+          <SegmentedControl
+            aria-label="What to add"
+            options={ADDING}
+            value={adding}
+            onChange={(next) => (next === "add" ? nav.openAdd() : openPayment())}
+            className="bg-surface-muted-2!"
+          />
+        ) : null}
+        <div className={asSwitch ? "sr-only" : "flex flex-wrap items-center gap-2"}>
           <h2
             id={titleId}
             tabIndex={-1}

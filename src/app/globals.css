@@ -99,6 +99,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  /* The page is drawn edge to edge (viewportFit in layout.tsx). Keep it out from
+     under the notch, which is at the side when the phone is turned. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 /* T11: the group page's right-panel slot only has room as an inline column from

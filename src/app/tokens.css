@@ -21,6 +21,7 @@
   --text-body: 14px;        /* desktop */
   --text-body-phone: 15px;
   --text-meta: 13px;
+  --text-field: 14px;       /* text inputs; 16px on a phone, see below */
   --text-small: 12px;
   --text-micro: 11px;       /* "Viewing as" caption */
   --tracking-hero: -0.03em;
@@ -71,6 +72,22 @@
   /* ---- motion (not specified in mockups; suggested) ---- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms; --dur-base: 180ms; --dur-panel: 240ms;
+}
+
+/* A phone is read at arm's length and has room for bigger type once there is
+   less on screen. iOS Safari zooms the page in when a focused input's text is
+   under 16px, and an installed app never zooms back out, so --text-field must
+   not go below 16px here. */
+@media (max-width: 639px) {
+  :root {
+    --text-hero-phone: 50px;
+    --text-card-title: 18px;
+    --text-body: 15px;
+    --text-body-phone: 16px;
+    --text-meta: 14px;
+    --text-field: 16px;
+    --text-small: 13px;
+  }
 }
 
 /* ================= LIGHT ================= */

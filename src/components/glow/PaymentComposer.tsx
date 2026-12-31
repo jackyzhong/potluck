@@ -28,6 +28,7 @@ import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { ConfirmStrip } from "./ConfirmStrip";
 import { DatePill, PILL_OPTION_CLASS, PillPopover } from "./PillPopover";
+import { SHEET_FOOTER } from "./sheetFooter";
 import { StatusStrip } from "./StatusStrip";
 import { peekPaymentPrefill, setPaymentPrefill } from "./paymentPrefill";
 import { answerDiscard, usePanelDirty, usePanelSession } from "./panelStore";
@@ -295,7 +296,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
                 setError(null);
               }}
               aria-invalid={error !== null && parsedAmount === null}
-              className="box-border h-14 w-full min-w-0 border-0 bg-transparent p-0 text-[length:var(--text-amount-input)] font-extrabold leading-tight tracking-[-0.03em] text-on-glow tabular-nums placeholder:text-on-glow/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow"
+              className="box-border h-14 w-full min-w-0 border-0 bg-transparent p-0 text-[length:var(--text-amount-input)] font-extrabold leading-tight tracking-[-0.03em] text-on-glow tabular-nums placeholder:text-on-glow/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow max-sm:focus-visible:outline-0"
             />
           </label>
           <span className="flex h-11 shrink-0 items-center rounded-pill bg-on-glow-input px-3.5 font-bold">
@@ -309,8 +310,11 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
         {renderPersonPill("From", payerId, pick(setPayerId))}
         <span>to</span>
         {renderPersonPill("To", payeeId, pick(setPayeeId))}
-        <span>on</span>
-        <DatePill value={date} onChange={setDate} />
+        {/* "on Today" wraps as one, not after "on". */}
+        <span className="flex items-center gap-2">
+          on
+          <DatePill value={date} onChange={setDate} />
+        </span>
       </div>
 
       <label className="flex flex-col gap-1 text-[length:var(--text-meta)] font-semibold">
@@ -326,10 +330,11 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
           placeholder="e.g. e-transfer, cash"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className="h-10 rounded-input border-0 bg-surface-sunken px-3 text-[length:var(--text-body)] font-semibold text-text placeholder:font-normal placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:h-11"
+          className="h-10 rounded-input border-0 bg-surface-sunken px-3 text-[length:var(--text-field)] font-semibold text-text placeholder:font-normal placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:h-11"
         />
       </label>
 
+      <div className={SHEET_FOOTER}>
       {liveImpact ? (
         liveImpact.kind === "paid" ? (
           <StatusStrip
@@ -409,6 +414,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
           </Button>
         </div>
       )}
+      </div>
     </form>
   );
 }

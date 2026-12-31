@@ -105,3 +105,28 @@ export function CoinIcon(props: { size?: number; className?: string }) {
     </Icon>
   );
 }
+
+export function PersonPlusIcon(props: { size?: number; className?: string }) {
+  return (
+    <Icon {...props}>
+      <circle cx="10" cy="8" r="3.5" />
+      <path d="M3.5 20c.6-3.4 3.2-5.5 6.5-5.5 1.5 0 2.9.4 4 1.2M18.5 14v6M15.5 17h6" />
+    </Icon>
+  );
+}
+
+export function ActivityIcon(props: { size?: number; className?: string }) {
+  return (
+    <Icon {...props}>
+      <path d="M8.5 6H20M8.5 12H20M8.5 18H20M4 6h.01M4 12h.01M4 18h.01" />
+    </Icon>
+  );
+}
+
+export function BalancesIcon(props: { size?: number; className?: string }) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9h15M15.5 5.5L19 9l-3.5 3.5M20 15H5M8.5 11.5L5 15l3.5 3.5" />
+    </Icon>
+  );
+}

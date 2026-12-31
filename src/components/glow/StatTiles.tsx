@@ -21,13 +21,13 @@ const tile =
 const label =
   "flex-[1_1_calc((100cqw-var(--need))*999)] text-[length:var(--text-small)] sm:text-[length:var(--text-meta)]";
 const value =
-  "m-0 text-[length:15px] font-bold tabular-nums sm:text-[length:22px] sm:font-extrabold";
+  "m-0 text-[length:17px] font-bold tabular-nums sm:text-[length:22px] sm:font-extrabold";
 
 /** The width three tiles need: each amount's characters, plus padding, plus two gaps. */
-function widthNeeded(characters: number): CSSProperties {
+function widthNeeded(phone: number, wide: number): CSSProperties {
   return {
-    "--need-phone": `${3 * (characters * 9.4 + 20) + 12}px`,
-    "--need-wide": `${3 * (characters * 14 + 32) + 16}px`
+    "--need-phone": `${3 * (phone * 10.2 + 20) + 12}px`,
+    "--need-wide": `${3 * (wide * 14 + 32) + 16}px`
   } as CSSProperties;
 }
 
@@ -40,24 +40,36 @@ function widthNeeded(characters: number): CSSProperties {
 export function StatTiles({ totals, currency }: StatTilesProps) {
   const t = statTiles(totals);
   const signed = t.paymentsKind === "youPaidBack";
-  const longest = Math.max(
-    formatMoney(t.paidCents, { currency }).length,
-    formatMoney(t.shareCents, { currency }).length,
-    formatMoney(t.paymentsCents, { currency, signed }).length
+  const longest = (bare: boolean) =>
+    Math.max(
+      formatMoney(t.paidCents, { currency, bare }).length,
+      formatMoney(t.shareCents, { currency, bare }).length,
+      formatMoney(t.paymentsCents, { currency, signed, bare }).length
+    );
+  // The hero amount above names the currency, so a phone's tiles leave it out.
+  const amount = (cents: number, sign = false) => (
+    <>
+      <span className="sm:hidden">
+        <Money cents={cents} currency={currency} signed={sign} bare />
+      </span>
+      <span className="max-sm:hidden">
+        <Money cents={cents} currency={currency} signed={sign} />
+      </span>
+    </>
   );
   return (
     <div className="@container">
-      <dl className={list} style={widthNeeded(longest)}>
+      <dl className={list} style={widthNeeded(longest(true), longest(false))}>
         <div className={tile}>
           <dt className={label}>You paid</dt>
           <dd className={value}>
-            <Money cents={t.paidCents} currency={currency} />
+            {amount(t.paidCents)}
           </dd>
         </div>
         <div className={tile}>
           <dt className={label}>Your share</dt>
           <dd className={value}>
-            <Money cents={t.shareCents} currency={currency} />
+            {amount(t.shareCents)}
           </dd>
         </div>
         <div className={tile}>
@@ -72,7 +84,7 @@ export function StatTiles({ totals, currency }: StatTilesProps) {
             )}
           </dt>
           <dd className={value}>
-            <Money cents={t.paymentsCents} currency={currency} signed={signed} />
+            {amount(t.paymentsCents, signed)}
           </dd>
         </div>
       </dl>

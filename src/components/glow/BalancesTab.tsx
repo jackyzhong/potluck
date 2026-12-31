@@ -13,6 +13,7 @@ import { BalancesHero } from "./BalancesHero";
 import { EveryoneBreakdown } from "./EveryoneBreakdown";
 import { RightPanel } from "./RightPanel";
 import { SettleUpPlan } from "./SettleUpPlan";
+import { ShareOfSpendCard } from "./ShareOfSpendCard";
 import { useRegisterSimplifyToggle } from "./simplifyShortcut";
 import { useSimplifyDebts } from "./useSimplifyDebts";
 import { usePanelState } from "./usePanel";
@@ -41,7 +42,7 @@ export function BalancesTab({ ledgerId, simplified: savedSimplified }: BalancesT
 
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4 max-sm:mt-3">
+      <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
         <BalancesHero planLine={planLine} />
         <div className="flex flex-wrap items-start gap-4">
           <SettleUpPlan
@@ -51,6 +52,10 @@ export function BalancesTab({ ledgerId, simplified: savedSimplified }: BalancesT
             saving={saving}
             error={error}
           />
+          {/* From 640px up it's beside the Activity hero. */}
+          <div className="flex w-full sm:hidden">
+            <ShareOfSpendCard />
+          </div>
           <EveryoneBreakdown />
         </div>
       </div>

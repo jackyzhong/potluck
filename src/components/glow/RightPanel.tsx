@@ -5,7 +5,7 @@
 //
 //   >= 1024    inline card in the content row (the slot's wrapper)
 //   640-1023   overlay drawer from the right, scrim behind
-//   < 640      full-height sheet: grabber, close, swipe down
+//   < 640      bottom sheet, as tall as what's in it: grabber, close, swipe down
 //
 // Drawer and sheet are native modal <dialog>s rendered in a portal: the browser
 // traps focus, makes the page behind inert and reports Escape through `cancel`.
@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   type RefObject
@@ -35,6 +36,7 @@ import {
   type PanelState
 } from "@/src/lib/glow/panel";
 import { PanelBody, PanelHeader, usePanelBadge, usePanelSubtitle, usePanelTitle } from "./PanelContent";
+import { useIsPayment } from "./PaymentPanel";
 import { askToDiscard, getPanelSession, panelOpener } from "./panelStore";
 import { useDeletedToast, usePanelNav, usePanelState, writePanelUrl } from "./usePanel";
 import { usePathname } from "next/navigation";
@@ -107,6 +109,7 @@ function PanelShell({
   const title = usePanelTitle(state);
   const subtitle = usePanelSubtitle(state);
   const badge = usePanelBadge(state);
+  const isPayment = useIsPayment("id" in state ? state.id : "", state.kind === "edit");
   // Mounted already open: a page load, or a resize across a breakpoint.
   const [restored] = useState(() => state.kind !== "empty");
 
@@ -145,6 +148,7 @@ function PanelShell({
           titleId={titleId}
           layout={layout}
           focusTitle={state.kind === "details"}
+          adding={state.kind === "add" || state.kind === "pay" ? state.kind : undefined}
           onClose={onClose}
         />
       )}
@@ -173,7 +177,13 @@ function PanelShell({
         {body}
       </DrawerDialog>
     ) : (
-      <SheetDialog dialogRef={ref} titleId={titleId} onClose={onClose}>
+      <SheetDialog
+        dialogRef={ref}
+        titleId={titleId}
+        onClose={onClose}
+        // The split changes height as you switch modes, which would move the tabs.
+        tall={state.kind === "add" || (state.kind === "edit" && !isPayment)}
+      >
         {body}
       </SheetDialog>
     ),
@@ -218,11 +228,46 @@ function DrawerDialog({ dialogRef, titleId, onClose, children }: DialogProps) {
 const SWIPE_CLOSE_PX = 80;
 
 /**
- * Under 640: full height, 28px top radius, a grabber, the close button in the
- * header, and a swipe down on the grabber or header to close (asking first when
- * the form is dirty, because onClose is the guarded close).
+ * How much of the page's bottom the on-screen keyboard covers, in px. A phone
+ * lays the page out as if the keyboard weren't there and draws it on top, so a
+ * sheet on the bottom edge has to be lifted by this much.
  */
-function SheetDialog({ dialogRef, titleId, onClose, children }: DialogProps) {
+function useKeyboardInset(): number {
+  const [inset, setInset] = useState(0);
+  const current = useRef(0);
+  useEffect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return;
+    const measure = () => {
+      if (seen.scale > 1.01) return; // pinched in, not covered
+      const edge = document.documentElement.clientHeight;
+      const covered = Math.round(edge - (seen.offsetTop + seen.height));
+      // Anything smaller is the browser's own bar sliding in or out.
+      const next = covered > 120 ? covered : 0;
+      if (next === current.current) return;
+      current.current = next;
+      setInset(next);
+    };
+    measure();
+    seen.addEventListener("resize", measure);
+    seen.addEventListener("scroll", measure);
+    return () => {
+      seen.removeEventListener("resize", measure);
+      seen.removeEventListener("scroll", measure);
+    };
+  }, []);
+  return inset;
+}
+
+/**
+ * Under 640: on the bottom edge and as tall as its content, up to just short of
+ * the screen. 28px top radius, a grabber, the close button in the header, and a
+ * swipe down on the grabber or header to close (asking first when the form is
+ * dirty, because onClose is the guarded close). `tall` always takes the full
+ * height. Forms pin their buttons to its bottom edge (SHEET_FOOTER).
+ */
+function SheetDialog({ dialogRef, titleId, onClose, tall, children }: DialogProps & { tall: boolean }) {
+  const keyboard = useKeyboardInset();
   const drag = useRef<{ startY: number } | null>(null);
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -262,11 +307,17 @@ function SheetDialog({ dialogRef, titleId, onClose, children }: DialogProps) {
       style={{
         border: "var(--menu-border)",
         transform: dy ? `translateY(${dy}px)` : undefined,
-        transition: dragging ? "none" : undefined
-      }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto rounded-t-sheet bg-surface p-0 text-text shadow-menu backdrop:bg-overlay motion-safe:transition-transform"
+        transition: dragging ? "none" : undefined,
+        "--keyboard": `${keyboard}px`,
+        "--sheet-pad": keyboard ? "12px" : "max(16px, env(safe-area-inset-bottom))"
+      } as CSSProperties}
+      className="fixed inset-x-0 bottom-[var(--keyboard)] top-auto m-0 max-h-[calc(100dvh-env(safe-area-inset-top)-12px-var(--keyboard))] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-sheet bg-surface p-0 text-text shadow-menu backdrop:bg-overlay motion-safe:transition-transform"
     >
-      <div className="flex flex-col gap-3.5 px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-2">
+      <div
+        className={`flex flex-col gap-3.5 px-4 pb-[var(--sheet-pad)] pt-2 ${
+          tall ? "min-h-[calc(100dvh-env(safe-area-inset-top)-12px-var(--keyboard))]" : ""
+        }`}
+      >
         <div
           data-panel-grab
           aria-hidden="true"

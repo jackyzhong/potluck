@@ -19,6 +19,9 @@ export const metadata: Metadata = {
 
 // The colour around the page, where the browser or phone draws it: --bg.
 export const viewport: Viewport = {
+  // Draw to the edges of the screen, so the bars at the bottom can sit against the
+  // home indicator. Everything else keeps clear of it with env(safe-area-inset-*).
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F7F7FA" },
     { media: "(prefers-color-scheme: dark)", color: "#0F0F1A" },

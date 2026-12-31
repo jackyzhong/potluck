@@ -15,7 +15,7 @@ export function LedgerEmpty({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-card bg-surface px-4 py-8 text-center text-text-muted shadow-card sm:rounded-hero">
+    <div className="flex flex-col items-center gap-3 rounded-card bg-surface px-4 py-8 text-center text-text-muted sm:rounded-hero sm:shadow-card">
       {title || children ? (
         <div className="flex flex-col gap-0.5">
           {title ? (

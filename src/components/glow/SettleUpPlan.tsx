@@ -61,7 +61,7 @@ export function SettleUpPlan({ plan, simplified, onSimplifiedChange, saving, err
           >
             Settle-up plan
           </h2>
-          <span className="text-[length:var(--text-meta)] text-text-muted">
+          <span className="text-[length:var(--text-meta)] text-text-muted max-sm:text-[length:var(--text-small)]">
             {planSubtitle(plan.transfers.length)}
           </span>
         </div>

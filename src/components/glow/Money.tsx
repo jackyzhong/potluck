@@ -14,6 +14,8 @@ export type MoneyProps = {
   tone?: MoneyTone;
   /** No currency, always signed: "+28.79", for the hero chips. */
   compact?: boolean;
+  /** No currency, signed like the full form: "28.79", for phone rows and tiles. */
+  bare?: boolean;
   className?: string;
 };
 
@@ -24,11 +26,11 @@ const toneClasses = {
 } as const;
 
 /** The only place money becomes text in the Glow UI. */
-export function Money({ cents, currency, signed, tone, compact, className = "" }: MoneyProps) {
+export function Money({ cents, currency, signed, tone, compact, bare, className = "" }: MoneyProps) {
   const toneClass = tone ? toneClasses[moneyTone(cents, tone)] : "";
   return (
     <span className={`whitespace-nowrap tabular-nums ${toneClass} ${className}`}>
-      {formatMoney(cents, { currency, signed, compact })}
+      {formatMoney(cents, { currency, signed, compact, bare })}
     </span>
   );
 }

@@ -82,6 +82,7 @@ import { CheckIcon } from "./icons";
 import { Money } from "./Money";
 import { DatePill, PILL_OPTION_CLASS, PillPopover } from "./PillPopover";
 import { SegmentedControl } from "./SegmentedControl";
+import { SHEET_FOOTER } from "./sheetFooter";
 import { StatusStrip } from "./StatusStrip";
 import { clearComposerPrefill, peekComposerPrefill } from "./composerPrefill";
 import { answerDiscard, registerUndoDelete, runUndo, usePanelDirty, usePanelSession } from "./panelStore";
@@ -720,7 +721,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         void save(false);
       }}
       onKeyDown={onKeyDown}
-      className="flex flex-col gap-3.5"
+      className="flex grow flex-col gap-3.5"
     >
       {/* The gradient card */}
       <div className="flex flex-col gap-2.5 rounded-card p-4 text-on-glow [background:var(--gradient-glow-compact)]">
@@ -751,7 +752,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
               placeholder={(0).toFixed(decimals)}
               value={amountText}
               onChange={(e) => setAmountText(filterAmountInput(e.target.value, decimals))}
-              className="box-border h-14 w-full min-w-0 rounded-input border-0 bg-transparent p-0 text-[length:var(--text-amount-input)] font-extrabold tracking-[-0.03em] text-on-glow tabular-nums placeholder:text-on-glow/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow"
+              className="box-border h-14 w-full min-w-0 rounded-input border-0 bg-transparent p-0 text-[length:var(--text-amount-input)] font-extrabold tracking-[-0.03em] text-on-glow tabular-nums placeholder:text-on-glow/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-glow max-sm:focus-visible:outline-0"
             />
           </label>
           <CurrencyPicker
@@ -932,11 +933,12 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         )}
       </div>
 
+      <div className={SHEET_FOOTER}>
       {/* Status strip: hidden until there's an amount (docs/04). The live region
           is always mounted (a region that appears together with its text is
           often not announced), and while empty the negative margin cancels
-          the form's gap so it takes no room. */}
-      <div role="status" aria-live="polite" aria-atomic="true" className="empty:-mt-3.5">
+          the gap after it so it takes no room. */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="empty:-mb-3.5 max-sm:empty:-mb-2.5">
         {check.strip ? (
           <StatusStrip live={false} tone={check.strip.tone} message={check.strip.message} detail={stripDetail} />
         ) : null}
@@ -1003,7 +1005,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
               size={48}
               disabled={blocked || saving}
               onClick={() => void save(true)}
-              className="flex-[1_1_150px] whitespace-nowrap"
+              className="flex-[1_1_150px] whitespace-nowrap max-sm:px-3"
             >
               Save and add another
             </Button>
@@ -1014,12 +1016,13 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
             size={48}
             disabled={submitDisabled}
             kbd={isPhone || submitDisabled ? undefined : "⌘↵"}
-            className="flex-[1_1_150px]"
+            className="flex-[1_1_150px] max-sm:basis-[120px] max-sm:px-3"
           >
             {saving ? "Saving…" : (blockedReason ?? (cleanEdit ? "No changes yet" : editing ? "Save changes" : "Save expense"))}
           </Button>
         </div>
       )}
+      </div>
     </form>
   );
 }
