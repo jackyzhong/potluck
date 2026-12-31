@@ -27,7 +27,7 @@ import {
   useState,
   type KeyboardEvent
 } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deleteExpense, restoreExpense, saveExpense } from "@/src/app/g/[slug]/actions";
 import { currencyDecimals } from "@/src/lib/currencies";
 import {
@@ -106,7 +106,7 @@ const WAIT_FOR_ROWS_MS = 5000;
  * Left out: a new expense (possibly prefilled by Duplicate).
  */
 export function ExpenseComposer({ editId }: { editId?: string }) {
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   const nav = usePanelNav();
   const isPhone = useIsPhone();
   const toast = useToast();
@@ -478,7 +478,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         setSaving(false);
         return;
       }
-      router.refresh();
+      refresh();
       if (addAnother) {
         // Keep payer, date, mode and participants; start the next one. Exact
         // amounts belonged to the last total, so they go; percentages and
@@ -548,11 +548,11 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         return;
       }
       registerUndoDelete(editId, () =>
-        runUndo(toast, () => restoreExpense(ledgerId, editId, snapshot), () => router.refresh())
+        runUndo(toast, () => restoreExpense(ledgerId, editId, snapshot), refresh)
       );
       // The panel empties once the refreshed rows no longer have it (effect below).
       setDeleted(true);
-      router.refresh();
+      refresh();
     } catch {
       setError("Couldn't delete this expense. Check your connection and try again.");
       setDeleting(false);

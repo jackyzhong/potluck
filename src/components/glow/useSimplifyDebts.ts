@@ -9,11 +9,11 @@
 // fails React puts the saved value back and the error shows inline (D15).
 
 import { useCallback, useOptimistic, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { setSimplifyDebts } from "@/src/app/g/[slug]/actions";
 
 export function useSimplifyDebts(ledgerId: string, saved: boolean) {
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   const [saving, startSaving] = useTransition();
   const [simplified, showSimplified] = useOptimistic(saved);
   const [error, setError] = useState<string | null>(null);
@@ -33,10 +33,10 @@ export function useSimplifyDebts(ledgerId: string, saved: boolean) {
           setError("Couldn't save that for the group. Check your connection and try again.");
           return;
         }
-        router.refresh();
+        await refresh(); // the switch shows what was saved once this ends
       });
     },
-    [ledgerId, router, showSimplified]
+    [ledgerId, refresh, showSimplified]
   );
 
   return { simplified, saving, error, set };

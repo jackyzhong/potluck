@@ -385,7 +385,7 @@ type ShownExpense = {
 type ShownSplit = { user_id: string; amount_cents: number; weight?: number | string | null };
 
 /**
- * True once the rows on screen match what an edit saved. After `router.refresh()`
+ * True once the rows on screen match what an edit saved. After a refresh
  * the old rows are still shown until the new ones arrive, and the panel must not
  * move before then (T12's refresh trap). Compares the money, the payer, the mode,
  * the weights and the day; the description only trimmed, as the server stores it.

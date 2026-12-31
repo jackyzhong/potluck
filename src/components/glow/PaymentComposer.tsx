@@ -6,7 +6,7 @@
 // and inline ConfirmStrip for Discard (D27).
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { savePayment } from "@/src/app/g/[slug]/actions";
 import { currencyDecimals } from "@/src/lib/currencies";
 import { pickableMembers } from "@/src/lib/members";
@@ -34,7 +34,7 @@ import { useGlowData, useViewer } from "./ViewerProvider";
 const NOTE_MAX = 50;
 
 export function PaymentComposer({ paymentId }: { paymentId?: string }) {
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   const nav = usePanelNav();
   const { pending } = usePanelSession();
   const { ledgerId, data, currency: baseCurrency, slots } = useGlowData();
@@ -169,7 +169,7 @@ export function PaymentComposer({ paymentId }: { paymentId?: string }) {
       setSaving(false);
       return;
     }
-    router.refresh();
+    refresh();
     setSaved({
       id: result.data.id,
       arrived: (p) =>

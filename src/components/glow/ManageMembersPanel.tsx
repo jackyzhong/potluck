@@ -5,7 +5,7 @@
 // (?panel=members).
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { addMember, removeMember, renameMember, restoreMember } from "@/src/app/g/[slug]/actions";
 import { LIMITS } from "@/src/lib/validation";
 import { Avatar } from "./Avatar";
@@ -17,7 +17,7 @@ import { useGlowData, useViewer } from "./ViewerProvider";
 const CONNECTION_ERROR = "Couldn't reach the group. Check your connection and try again.";
 
 export function ManageMembersPanel() {
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   const phone = useIsPhone();
   const { viewerId, members } = useViewer();
   const { ledgerId, slots } = useGlowData();
@@ -62,7 +62,7 @@ export function ManageMembersPanel() {
       setError(result.error ?? CONNECTION_ERROR);
       return false;
     }
-    router.refresh();
+    refresh();
     return true;
   }
 
@@ -120,7 +120,7 @@ export function ManageMembersPanel() {
       return;
     }
     setNewName("");
-    router.refresh();
+    refresh();
   }
 
   return (

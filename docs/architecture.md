@@ -89,10 +89,23 @@ before replacing the first.
   access removed in decision 2.
 - **What it costs:** one more small request per change.
 
+### 8. Offline shows a saved copy of the rows, not of the page
+
+The browser already works out every balance from a group's rows, so keeping the
+rows is enough to show the whole group offline. A service worker of about 150
+lines serves one generic page, which reads them.
+
+- **Alternative:** save each group's finished page. Simpler, but live updates
+  don't reload the page, so the saved one would fall behind what was on screen.
+- **Alternative:** a library such as Serwist. It saves every file of the site by
+  default, and here only two pages are needed.
+- **What it costs:** a bad service worker could leave people on an old version.
+  The network always goes first, and one setting switches it off for everybody.
+
 ## What it doesn't do yet
 
 - Accounts, so moving to a new phone means finding the link again.
-- Working offline.
+- Saving changes offline.
 - Automated tests for the React components, server actions and database functions.
   Those were checked with scripts against a real database.
 - The open list is in [KNOWN-ISSUES.md](./KNOWN-ISSUES.md).

@@ -7,13 +7,12 @@
 //   2. coming back to the tab, or back online
 //   3. once a minute, only while messages aren't getting through
 //
-// Looking means asking for the group's revision number, and reloading the data
-// only when it has gone up. That first request matters: if router.refresh()
-// fails (no signal, database down) Next replaces the page, and anything being
-// typed with it. So we only refresh right after hearing from the server.
+// Looking means asking for the group's revision number, and loading its rows
+// again only when it has gone up.
 
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
+import { reportReached } from "@/src/lib/offline/connection";
 import type { LiveChannel } from "@/src/lib/server/live";
 
 /** One save can send several messages at once; look once for all of them. */
@@ -21,22 +20,34 @@ const SETTLE_MS = 400;
 const FALLBACK_MS = 60_000;
 /** How long a hidden tab keeps its connection. The free plan allows 200 at once. */
 const HIDDEN_MS = 30_000;
+/** How soon to look again when the server couldn't be reached. */
+const UNREACHABLE_MS = 15_000;
 
 export function LiveUpdates({
   ledgerId,
   revision,
-  channel
+  channel,
+  lookNow = false,
+  onUnchanged
 }: {
   ledgerId: string;
   revision: number;
   channel: LiveChannel | null;
+  /** Look as soon as the page opens, for one drawn from a saved copy. */
+  lookNow?: boolean;
+  /** The server says what's on screen is still right. */
+  onUnchanged?: () => void;
 }) {
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   // The newest revision on screen, readable by callbacks set up once.
   const shown = useRef(revision);
   useEffect(() => {
     shown.current = revision;
   }, [revision]);
+  const unchanged = useRef(onUnchanged);
+  useEffect(() => {
+    unchanged.current = onUnchanged;
+  }, [onUnchanged]);
 
   const { url, key, topic } = channel ?? {};
 
@@ -50,12 +61,22 @@ export function LiveUpdates({
     async function look() {
       if (stopped || document.hidden) return; // coming back to the tab looks again
       try {
-        const response = await fetch(`/api/revision?group=${ledgerId}`, { cache: "no-store" });
+        const response = await fetch(`/api/revision?group=${ledgerId}`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(10_000)
+        });
+        reportReached(true);
         if (!response.ok) return;
         const latest = (await response.json()).revision;
-        if (!stopped && latest > shown.current) router.refresh();
+        if (stopped) return;
+        if (latest > shown.current) refresh();
+        else unchanged.current?.();
       } catch {
         // Offline. The page stays as it is until the next look.
+        if (stopped) return;
+        reportReached(false);
+        window.clearTimeout(settle);
+        settle = window.setTimeout(look, UNREACHABLE_MS);
       }
     }
     function lookSoon() {
@@ -101,6 +122,7 @@ export function LiveUpdates({
     }
 
     if (!document.hidden) connect();
+    if (lookNow) lookSoon();
     const fallback = window.setInterval(() => {
       if (!live) void look();
     }, FALLBACK_MS);
@@ -117,7 +139,7 @@ export function LiveUpdates({
       window.removeEventListener("online", lookSoon);
       disconnect?.();
     };
-  }, [ledgerId, url, key, topic, router]);
+  }, [ledgerId, url, key, topic, refresh, lookNow]);
 
   return null;
 }

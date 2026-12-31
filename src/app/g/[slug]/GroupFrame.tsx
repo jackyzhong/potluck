@@ -48,6 +48,8 @@ export type GroupFrameProps = {
   emoji: string;
   baseCurrency: string;
   users: User[];
+  /** A line under the header, on both tabs. */
+  notice?: ReactNode;
   summary?: ReactNode;
   toolbar?: ReactNode;
   ledger?: ReactNode;
@@ -59,6 +61,7 @@ export default function GroupFrame({
   slug,
   title,
   emoji,
+  notice,
   summary,
   toolbar,
   ledger,
@@ -96,6 +99,7 @@ export default function GroupFrame({
           onManageMembers: openMembers
         }}
       />
+      {notice}
 
       {tab === "balances" ? (
         <main className="px-4 pb-4 pt-1 sm:px-6">

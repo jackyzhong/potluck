@@ -7,7 +7,7 @@
 // with Undo restore (D26).
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useGroupRefresh } from "@/src/components/offline/GroupRefresh";
 import { deletePayment, restorePayment } from "@/src/app/g/[slug]/actions";
 import { detailsMeta } from "@/src/lib/glow/details";
 import { formatMoney } from "@/src/lib/glow/money";
@@ -25,7 +25,7 @@ import { useGlowData, useViewer } from "./ViewerProvider";
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
 export function PaymentDetails({ id }: { id: string }) {
-  const router = useRouter();
+  const refresh = useGroupRefresh();
   const hydrated = useHydrated();
   const nav = usePanelNav();
   const toast = useToast();
@@ -89,9 +89,9 @@ export function PaymentDetails({ id }: { id: string }) {
       return;
     }
     registerUndoDelete(id, () =>
-      runUndo(toast, () => restorePayment(ledgerId, id, snapshot), () => router.refresh())
+      runUndo(toast, () => restorePayment(ledgerId, id, snapshot), refresh)
     );
-    router.refresh();
+    refresh();
     setDeleted(true);
   }
 

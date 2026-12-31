@@ -5,6 +5,7 @@ import Link from "next/link";
 import { InstallHint } from "@/src/components/glow/InstallHint";
 import { Money } from "@/src/components/glow/Money";
 import { OpenGroupForm } from "@/src/components/glow/OpenGroupForm";
+import { OfflineBar } from "@/src/components/offline/OfflineBar";
 import {
   browserStorage,
   pruneVisitedGroups,
@@ -12,8 +13,14 @@ import {
   readVisitedGroups,
   recordVisitedGroup
 } from "@/src/lib/glow/viewer";
+import { groupSummary, type GroupSummary } from "@/src/lib/glow/groupSummary";
 import { groupPath } from "@/src/lib/groupLink";
-import { getVisitedGroups, groupIdForWords, type VisitedGroupSummary } from "./actions";
+import { reportReached } from "@/src/lib/offline/connection";
+import { fetchGroup, keepOnlyGroups, saveGroup, savedGroups } from "@/src/lib/offline/savedGroups";
+import { getVisitedGroups, groupIdForWords } from "./actions";
+
+/** How soon to try again when the server couldn't be reached. */
+const RETRY_MS = 15_000;
 
 const INSTALLED_FROM_KEY = "potluck:installed-from";
 
@@ -35,37 +42,89 @@ async function addInstalledFrom(storage: ReturnType<typeof browserStorage>): Pro
   }
 }
 
+/** What the saved copies say, to show at once and when there is no connection. */
+async function summariesFromCopies(storage: ReturnType<typeof browserStorage>) {
+  const copies = await savedGroups(readVisitedGroups(storage)).catch(() => []);
+  return {
+    summaries: copies.map((copy) => groupSummary(copy.bundle, readStoredViewer(storage, copy.id))),
+    // The oldest, so that "saved at" is true of every row.
+    asOf: copies.length > 0 ? Math.min(...copies.map((copy) => copy.savedAt)) : null
+  };
+}
+
+/** Make every group on the list openable offline, not only the ones opened lately. */
+async function updateCopies(summaries: GroupSummary[]): Promise<void> {
+  const ids = summaries.map((s) => s.id);
+  await keepOnlyGroups(ids);
+  const saved = new Map((await savedGroups(ids)).map((copy) => [copy.id, copy.bundle.ledger.revision]));
+  for (const { id, revision } of summaries) {
+    if (saved.get(id) === revision) continue;
+    const bundle = await fetchGroup(id);
+    if (bundle) await saveGroup(bundle);
+  }
+}
+
 export default function GroupsPage() {
-  const [groups, setGroups] = useState<VisitedGroupSummary[] | null>(null);
+  const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [asOf, setAsOf] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    let retry: number | undefined;
+    const storage = browserStorage();
     async function load() {
-      const storage = browserStorage();
-      await addInstalledFrom(storage);
-      const entries = readVisitedGroups(storage).map((ledgerId) => ({
-        ledgerId,
-        viewerId: readStoredViewer(storage, ledgerId)
-      }));
-      const summaries = entries.length === 0 ? [] : await getVisitedGroups(entries);
+      const copies = await summariesFromCopies(storage);
       if (cancelled) return;
-      pruneVisitedGroups(
-        storage,
-        summaries.map((s) => s.id)
-      );
-      setGroups(summaries);
+      if (copies.summaries.length > 0) {
+        setGroups(copies.summaries);
+        setAsOf(copies.asOf);
+      }
+      try {
+        await addInstalledFrom(storage);
+        const entries = readVisitedGroups(storage).map((ledgerId) => ({
+          ledgerId,
+          viewerId: readStoredViewer(storage, ledgerId)
+        }));
+        const summaries = entries.length === 0 ? [] : await getVisitedGroups(entries);
+        if (cancelled) return;
+        reportReached(true);
+        setFailed(false);
+        pruneVisitedGroups(
+          storage,
+          summaries.map((s) => s.id)
+        );
+        setGroups(summaries);
+        updateCopies(summaries).catch(() => {}); // they stay as old as they are
+      } catch {
+        // Keep the saved list as it is; it's the only copy on this device.
+        if (cancelled) return;
+        reportReached(false);
+        retry = window.setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
+        if (copies.summaries.length === 0) setFailed(true);
+      }
     }
-    load().catch(() => {
-      // Keep the saved list as it is; it's the only copy on this device.
-      if (!cancelled) setFailed(true);
-    });
+    void load();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
     };
   }, [attempt]);
+
+  // An installed app has no reload button and stays open for days.
+  useEffect(() => {
+    const again = () => {
+      if (!document.hidden) setAttempt((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("online", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("online", again);
+    };
+  }, []);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[540px] flex-col bg-bg text-[length:var(--text-body-phone)] leading-[1.35] text-text">
@@ -90,6 +149,7 @@ export default function GroupsPage() {
         </span>
       </div>
 
+      <OfflineBar asOf={asOf} className="px-4 pt-4 empty:hidden" />
       <main className="mx-4 mt-4 flex flex-col rounded-card bg-surface px-3.5 shadow-card">
         {failed ? (
           <div role="alert" className="flex flex-col items-center gap-1 px-4 py-8 text-center">
