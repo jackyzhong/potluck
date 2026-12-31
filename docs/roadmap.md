@@ -11,7 +11,7 @@ What is built is in [features.md](./features.md); what is broken is in
 | 1 | Rate limiting: **built**, except the firewall rule (KNOWN-ISSUES 2.5) | Small | – |
 | 2 | Word links: **built** | Small–medium | 1 (it protects against guessing) |
 | 3 | Live updates: **built** | Small–medium | – |
-| 4 | AI receipts: "Copy for AI" link (**built**), then an MCP server | Small, then medium | 1 |
+| 4 | AI receipts: an MCP server. The "Copy for AI" link is shelved (PR 46) | Medium | 1 |
 | – | **Buy a domain** (section 8) | Tiny | Do it before 5 at the latest |
 | 5 | Email accounts and claiming | Large | 1, and a domain |
 | 6 | Households: reset link, recurring expenses | Medium | 2, and 5 for access control |
@@ -155,12 +155,12 @@ app, and set up a connector in it. Claude allows custom connectors on every plan
 one on Free. OpenAI documents full custom MCP support only for Business,
 Enterprise and Edu. So build it in this order:
 
-1. **"Copy for AI" (no setup, works with any AI) — built.** See
-   [features.md](./features.md) §9. A button in the Add expense panel copies
-   a prompt with the active member names, the home currency, today's date and
-   the `#add=1&...` fragment format. The person pastes it with a receipt photo;
-   the AI answers with a Potluck link that opens the Add expense form already
-   filled in. They check it and press Save.
+1. **"Copy for AI" (no setup, works with any AI). Shelved:** it was built in
+   PR 46, but copying a link between apps felt clunky. A button in the group copies
+   a prompt with the member names, the currency and a link format. The person
+   pastes it with a photo of the receipt; the AI answers with a Potluck link that
+   opens the Add expense form already filled in. They check it and press Save.
+   Duplicate already opens the form filled in, so most of this exists.
 2. **MCP server, by group link.** One address, `/api/mcp`, no sign-in: the person
    gives the AI their group link, which is already the key to the group.
    - `get_group`: members, currency, recent expenses.

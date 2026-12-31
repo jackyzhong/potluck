@@ -77,7 +77,6 @@ import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { ConfirmStrip } from "./ConfirmStrip";
 import { ConversionField } from "./ConversionField";
-import { CopyForAi } from "./CopyForAi";
 import { CurrencyPicker } from "./CurrencyPicker";
 import { CheckIcon } from "./icons";
 import { Money } from "./Money";
@@ -143,13 +142,13 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     };
   });
 
-  // A Duplicate (T12) or AI link leaves a prefill for exactly one opening. Read
-  // it for the first render; clear it after mount (an effect, so React's dev
-  // double render can't use it up before the real one).
+  // A Duplicate (T12) leaves a prefill for exactly one opening. Read it for the
+  // first render; clear it after mount (an effect, so React's dev double render
+  // can't use it up before the real one).
   const [prefill] = useState(() => (editing ? null : peekComposerPrefill()));
   useEffect(() => {
-    if (prefill) clearComposerPrefill(prefill);
-  }, [prefill]);
+    clearComposerPrefill();
+  }, []);
 
   const [description, setDescription] = useState(original?.expense.description ?? prefill?.description ?? "");
   const [currency, setCurrency] = useState(
@@ -158,7 +157,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
   const decimals = currencyDecimals(currency);
   const [amountText, setAmountText] = useState(() => {
     const cents = original?.expense.amount_cents ?? prefill?.amountCents;
-    return cents === undefined || cents === null ? "" : (cents / 10 ** decimals).toFixed(decimals);
+    return cents === undefined ? "" : (cents / 10 ** decimals).toFixed(decimals);
   });
   // The payer is the viewer until someone picks another (the viewer may only
   // be known after the first render, so it isn't copied into state).
@@ -166,8 +165,7 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
     original?.expense.payer_id ?? prefill?.payerId ?? null
   );
   const payerId = chosenPayer ?? viewerId;
-  const [date, setDate] = useState(() => original?.day ?? prefill?.date ?? dayString(new Date()));
-  const [prefillProblems, setPrefillProblems] = useState<string[]>(() => prefill?.problems ?? []);
+  const [date, setDate] = useState(() => original?.day ?? dayString(new Date()));
   // The home-currency total, once someone types it over the published rate.
   const [typedBase, setTypedBase] = useState<string | null>(null);
   // Editing: drop the rate this expense was saved with and look one up.
@@ -549,7 +547,6 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         setDescription("");
         setAmountText("");
         setTypedBase(null);
-        setPrefillProblems([]);
         setForm((cur) => ({ ...cur, exact: {} }));
         setTouched((t) => ({ ...t, exact: false }));
         setSaving(false);
@@ -725,24 +722,6 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
       onKeyDown={onKeyDown}
       className="flex flex-col gap-3.5"
     >
-      {prefillProblems.length > 0 ? (
-        <div
-          role="status"
-          className="flex flex-col gap-1 rounded-tile bg-negative-soft px-3.5 py-2.5 text-[length:var(--text-meta)] leading-[1.35] text-text"
-        >
-          <span className="font-bold text-negative">Some details from the link were skipped</span>
-          {prefillProblems.length === 1 ? (
-            <p className="m-0">{prefillProblems[0]}</p>
-          ) : (
-            <ul className="m-0 list-disc pl-4">
-              {prefillProblems.map((problem, i) => (
-                <li key={i}>{problem}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
       {/* The gradient card */}
       <div className="flex flex-col gap-2.5 rounded-card p-4 text-on-glow [background:var(--gradient-glow-compact)]">
         <label className="flex flex-col gap-1">
@@ -1041,8 +1020,6 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
           </Button>
         </div>
       )}
-
-      {editing ? null : <CopyForAi />}
     </form>
   );
 }

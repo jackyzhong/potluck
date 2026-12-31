@@ -17,7 +17,6 @@ import { Kbd } from "./Kbd";
 import { CloseIcon } from "./icons";
 import { Money } from "./Money";
 import { ExpenseComposer } from "./ExpenseComposer";
-import { useComposerPrefillVersion } from "./composerPrefill";
 import { useGlowData, useViewer } from "./ViewerProvider";
 import { AddPayment, PaymentOr, useIsPayment } from "./PaymentPanel";
 import { HomeCurrencyPanel } from "./HomeCurrencyPanel";
@@ -184,7 +183,6 @@ function DetailsBody({ id }: { id: string }) {
 
 /** Everything below the header, for one state. */
 export function PanelBody({ state }: { state: PanelState }) {
-  const prefillVersion = useComposerPrefillVersion();
   switch (state.kind) {
     case "empty":
       return <EmptyPlaceholder />;
@@ -201,7 +199,7 @@ export function PanelBody({ state }: { state: PanelState }) {
     case "currency":
       return <HomeCurrencyPanel />;
     case "add":
-      return <ExpenseComposer key={prefillVersion} />;
+      return <ExpenseComposer />;
     case "edit":
       return (
         <PaymentOr id={state.id} mode="edit">

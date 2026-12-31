@@ -82,12 +82,6 @@ its own list. Also not reproduced on a device.
 **Next step:** keep the same list in a cookie set by the server, which that rule
 does not cover. Accounts ([roadmap.md](./roadmap.md) §4) are the full fix.
 
-### 4.5 A "Copy for AI" link loses its details if the words are retyped · Confirmed
-
-The link works exactly as the prompt gives it. If the group's words are changed
-to capitals, or the hyphens are dropped, the page still opens, but the redirect
-to the usual address drops the part after `#`, so the form isn't filled in.
-
 ### 4.6 An expense sent twice can bring back a deleted one · Known
 
 Someone adds an expense, it arrives, but the reply is lost, so their phone sends
@@ -109,7 +103,7 @@ again and Delete, so fixing it means deleting it and typing it again. That inclu
 a split with somebody who was removed: adding the same name back makes a
 new person, so Try again is still refused.
 
-**Next step:** let the notice open the Add form filled in, as "Copy for AI" does.
+**Next step:** let the notice open the Add form filled in, as Duplicate does.
 
 ### 4.9 Saving an edit has no time limit · Known
 
