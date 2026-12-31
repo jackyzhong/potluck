@@ -52,7 +52,7 @@ export function GroupHeader({ ledgerId, title, emoji, onAddPayment, onAddExpense
       </div>
 
       {/* Tabs: between the identity and the actions on desktop, a full row below on a phone. */}
-      <div className="max-sm:order-last max-sm:mr-1 max-sm:basis-full">
+      <div className="max-sm:order-last max-sm:ml-3 max-sm:mr-1 max-sm:basis-full">
         <GroupTabs className="max-sm:w-full" />
       </div>
 
