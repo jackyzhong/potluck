@@ -40,15 +40,14 @@ tool.
 
 ## 2. Data integrity & access control
 
-### 2.5 Server actions have no rate limiting · Known
+### 2.5 Nothing stops a flood before it reaches the app · Known
 
-Since the access-model change, the public key has no table access and every
-read and write goes through server actions scoped to the ledger in the URL.
-What those actions do not do is limit how often they are called: anyone can
-still create ledgers in bulk, or flood a ledger whose link they know with
-expenses and members. The server actions are the place to add it.
-`GET /api/rate`, the composer's rate preview, is open too; it only answers for
-currencies in `src/lib/currencies.ts` and its answers are cached for an hour.
+Writes, new groups and `GET /api/rate` are rate limited (features.md §6). Page
+loads are not, and a refused write still costs one database call.
+
+**Next step:** a rate-limit rule in Vercel's firewall, which turns traffic away
+before our code runs. The Hobby plan includes one. Suggested: 300 requests a
+minute per IP address, logging only for a few days before it blocks.
 
 ## 4. Product & UX
 

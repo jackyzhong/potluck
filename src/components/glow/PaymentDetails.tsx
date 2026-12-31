@@ -16,7 +16,7 @@ import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { ConfirmStrip } from "./ConfirmStrip";
 import { Money } from "./Money";
-import { registerUndoDelete } from "./panelStore";
+import { registerUndoDelete, runUndo } from "./panelStore";
 import { useToast } from "./ToastProvider";
 import { useHydrated } from "./useHydrated";
 import { usePanelNav } from "./usePanel";
@@ -89,11 +89,9 @@ export function PaymentDetails({ id }: { id: string }) {
       setBusy(false);
       return;
     }
-    registerUndoDelete(id, async () => {
-      const res = await restorePayment(ledgerId, id, snapshot);
-      if (res.ok) router.refresh();
-      else toast.show(res.error, { variant: "error" });
-    });
+    registerUndoDelete(id, () =>
+      runUndo(toast, () => restorePayment(ledgerId, id, snapshot), () => router.refresh())
+    );
     router.refresh();
     setDeleted(true);
   }

@@ -78,7 +78,7 @@ import { DatePill, PILL_OPTION_CLASS, PillPopover } from "./PillPopover";
 import { SegmentedControl } from "./SegmentedControl";
 import { StatusStrip } from "./StatusStrip";
 import { clearComposerPrefill, peekComposerPrefill } from "./composerPrefill";
-import { answerDiscard, registerUndoDelete, usePanelDirty, usePanelSession } from "./panelStore";
+import { answerDiscard, registerUndoDelete, runUndo, usePanelDirty, usePanelSession } from "./panelStore";
 import { ExactBody, PercentBody, SharesBody, type SplitRow } from "./SplitBodies";
 import { useToast } from "./ToastProvider";
 import { usePanelNav } from "./usePanel";
@@ -541,11 +541,9 @@ export function ExpenseComposer({ editId }: { editId?: string }) {
         setDeleting(false);
         return;
       }
-      registerUndoDelete(editId, async () => {
-        const res = await restoreExpense(ledgerId, editId, snapshot);
-        if (res.ok) router.refresh();
-        else toast.show(res.error, { variant: "error" });
-      });
+      registerUndoDelete(editId, () =>
+        runUndo(toast, () => restoreExpense(ledgerId, editId, snapshot), () => router.refresh())
+      );
       // The panel empties once the refreshed rows no longer have it (effect below).
       setDeleted(true);
       router.refresh();

@@ -6,6 +6,8 @@
 // rate up again on the server and never trusts the one shown here.
 
 import { CURRENCIES } from "@/src/lib/currencies";
+import { slowDownMessage } from "@/src/lib/rateLimit";
+import { secondsToWait } from "@/src/lib/server/rate-limit";
 import { lookUpRate } from "@/src/lib/server/rates";
 import { isCalendarDay } from "@/src/lib/validation";
 
@@ -16,6 +18,11 @@ export async function GET(request: Request) {
   const day = params.get("day");
   if (!Object.hasOwn(CURRENCIES, from) || !Object.hasOwn(CURRENCIES, to) || from === to || !isCalendarDay(day)) {
     return Response.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  const wait = await secondsToWait("rate");
+  if (wait > 0) {
+    return Response.json({ error: slowDownMessage(wait) }, { status: 429, headers: { "retry-after": String(wait) } });
   }
 
   const rate = await lookUpRate(from, to, day);

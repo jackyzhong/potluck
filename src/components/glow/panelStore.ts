@@ -8,6 +8,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { EMPTY_PANEL, type PanelState } from "@/src/lib/glow/panel";
+import type { ToastAction } from "./Toast";
 
 export type PendingDiscard = { title: string; proceed: () => void };
 
@@ -90,6 +91,29 @@ export function consumeUndoDelete(id: string): (() => void | Promise<void>) | nu
   const run = pendingUndo.run;
   pendingUndo = null;
   return run;
+}
+
+/**
+ * Run an Undo. The row is already gone, so when putting it back fails (offline,
+ * or rate limited) offer another go: this is the only copy of it left.
+ */
+export async function runUndo(
+  toast: { show: (message: string, options: { variant: "error"; action: ToastAction }) => void },
+  restore: () => Promise<{ ok: true } | { ok: false; error: string }>,
+  onRestored: () => void
+): Promise<void> {
+  let error = "Couldn't undo that. Check your connection.";
+  try {
+    const result = await restore();
+    if (result.ok) return onRestored();
+    error = result.error;
+  } catch {
+    // The connection message above.
+  }
+  toast.show(error, {
+    variant: "error",
+    action: { label: "Try again", onClick: () => void runUndo(toast, restore, onRestored) }
+  });
 }
 
 // Leaving the page (reload, close tab) with unsaved input.
