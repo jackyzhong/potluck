@@ -215,8 +215,8 @@ export default function Home() {
                     name="hero"
                     alt="Balance card reading You're owed CA$73.54, with an amount for each person in the group"
                     width={716}
-                    height={500}
-                    className="aspect-[358/250]"
+                    height={436}
+                    className="aspect-[358/218]"
                   />
                 </div>
               </div>

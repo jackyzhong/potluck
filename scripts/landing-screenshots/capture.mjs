@@ -49,7 +49,7 @@ async function bottomSheetClip(p, sel, height) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ channel: "chrome" }); // the installed Chrome
   for (const theme of themes) {
     // laptop: 1440x900 at 1.5x -> 2160x1350
     let c = await ctx(b, theme, 1440, 900, 1.5);
@@ -68,7 +68,7 @@ async function bottomSheetClip(p, sel, height) {
     await shot(p, `phone-${theme}.png`);
     const hero = p.locator('section[aria-labelledby="hero-label"]').first();
     const hb = await hero.boundingBox();
-    await isolatedShot(p, hero, `hero-${theme}.png`, { x: hb.x, y: hb.y, width: 358, height: 245 });
+    await isolatedShot(p, hero, `hero-${theme}.png`, { x: hb.x, y: hb.y, width: 358, height: Math.round(hb.height) });
 
     // viewer sheet
     await p.getByRole("button", { name: /switch person/ }).first().click();
